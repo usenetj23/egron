@@ -83,11 +83,10 @@ public final class ControlServer: @unchecked Sendable {
         var address = try ControlWire.address(path)
         let fd = try ControlWire.open()
         unlink(path)
-        // The socket is created with the permissions it keeps: no window in which another user could connect.
-        let mask = umask(0o177)
+        // Narrowed before listen, so there is no window in which another user could connect. Not through umask:
+        // that is shared by the whole process and would break files other threads create meanwhile.
         let bound = ControlWire.withAddress(&address) { bind(fd, $0, $1) }
-        umask(mask)
-        guard bound == 0, listen(fd, 4) == 0 else {
+        guard bound == 0, chmod(path, 0o600) == 0, listen(fd, 4) == 0 else {
             let reason = String(cString: strerror(errno))
             close(fd)
             throw ControlError.socket(reason)

@@ -25,6 +25,32 @@ import Testing
         server.stop()
         #expect(throws: (any Error).self) { try ControlClient.send(ControlRequest(command: .status), to: path) }
     }
+
+    /// The mask is shared by the whole process: narrowing it for the socket would break files other threads create.
+    @Test func startingTheServerLeavesOtherThreadsPermissionsAlone() async throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("egron-mask-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let servers = Task.detached {
+            for _ in 0..<400 {
+                let path = "/tmp/egron-\(UUID().uuidString.prefix(8)).sock"
+                try ControlServer(path: path) { _, reply in reply(ControlResponse(ok: true, output: "")) }.stop()
+                unlink(path)
+            }
+        }
+        var narrowed = 0
+        for i in 0..<4_000 {
+            let directory = root.appendingPathComponent("\(i)").path
+            guard mkdir(directory, 0o755) == 0 else { continue }
+            var info = stat()
+            if stat(directory, &info) == 0, info.st_mode & S_IXUSR == 0 {
+                narrowed += 1
+                chmod(directory, 0o755)
+            }
+        }
+        try await servers.value
+        #expect(narrowed == 0)
+    }
 }
 
 @Suite("Management profile") struct ManagementProfileTests {

@@ -130,6 +130,7 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Fixed
 
+- Starting the command line socket no longer narrows the permissions of files created at the same moment.
 - Grouping the Network Monitor by country no longer quits the app.
 - Tidy Up no longer calls a rule redundant when deleting it would change a decision: the covering rule must be on
   in every profile that uses it, last as long, cover the same countries, and no other rule or blocklist may take over.
