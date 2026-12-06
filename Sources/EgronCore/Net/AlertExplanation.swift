@@ -42,11 +42,18 @@ public struct AlertExplainer: Sendable {
     /// The action the model suggests, parsed from the trailing
     /// `RECOMMENDATION:` line of its reply, so the UI can offer it as a button.
     public static func parseReply(_ raw: String) -> (text: String, recommendation: AIRecommendation?) {
-        var lines = raw.split(separator: "\n", omittingEmptySubsequences: false)
+        // Any line break counts: "\r\n" is one Character, so splitting on "\n" alone
+        // would keep a CRLF reply in one piece.
+        var lines = raw.split(omittingEmptySubsequences: false, whereSeparator: \.isNewline)
+        // Markdown emphasis or code around the key (**RECOMMENDATION**: block) hides the
+        // "recommendation:" marker, so the marker is looked up with that noise removed.
+        func plain(_ line: Substring) -> Substring {
+            Substring(line.replacingOccurrences(of: "*", with: "").replacingOccurrences(of: "`", with: ""))
+        }
         guard let idx = lines.indices.last(where: {
-            lines[$0].range(of: "recommendation:", options: .caseInsensitive) != nil
+            plain(lines[$0]).range(of: "recommendation:", options: .caseInsensitive) != nil
         }) else { return (raw, nil) }
-        let line = lines[idx]
+        let line = plain(lines[idx])
         let markerRange = range(of: "recommendation:", caseInsensitive: true, in: line)
         guard let markerRange else { return (raw, nil) }
         let value = line[markerRange.upperBound...]
@@ -55,7 +62,12 @@ public struct AlertExplainer: Sendable {
             .replacingOccurrences(of: ".", with: "")
             .replacingOccurrences(of: "'", with: "")
             .replacingOccurrences(of: "\"", with: "")
+            .replacingOccurrences(of: "`", with: "")
             .lowercased()
+            // Markdown bold around the value (**RECOMMENDATION:** **block**) leaves
+            // the closing ** inside the slice — stripping the noise can leave stray
+            // edge whitespace, so trim again after the removals.
+            .trimmingCharacters(in: .whitespacesAndNewlines)
         guard let rec = AIRecommendation(rawValue: value) else { return (raw, nil) }
         lines.remove(at: idx)
         return (lines.joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines), rec)

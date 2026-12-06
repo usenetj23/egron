@@ -197,7 +197,7 @@ public final class AppModel {
     /// `suppressAfter` times stops surfacing until unmarked in Settings.
     var alertFeedback = AlertFeedbackLedger()
     /// Alert-fatigue snapshot for the current feed, recomputed with it.
-    @ObservationIgnored var alertFatigue = AlertFatigue()
+    var alertFatigue = AlertFatigue()
     /// Offense history for auto-block escalation tiers. Persisted as JSON.
     @ObservationIgnored var offenseLedger = OffenseLedger()
     /// User-defined alert rules (Wiretap's customrules + Sigma imports). First match wins.

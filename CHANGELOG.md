@@ -6,6 +6,9 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **Suggested actions on alerts.** Each alert shows a suggested next step: the local model's recommendation when
+  one is configured, otherwise the detector's own first step. Only threat intelligence or correlated findings ever
+  suggest blocking, and no alert suggests allowing.
 - **Escalating automatic blocks.** A pattern that keeps coming back from the same app or host is blocked for
   longer each time. Offenses that involve a critical pattern or a watchlist country never decay below the first
   tier, and the anomaly detector uses a lower threshold for flows to watchlist countries. Offense history stays on
@@ -64,6 +67,7 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Changed
 
+- **The Alerts screen stays responsive** with hundreds of findings: the list updates only when its contents change.
 - **Protection Health rows open the setting they describe.**
 - **The Network Monitor shows a host name** wherever one is known from reverse DNS.
 

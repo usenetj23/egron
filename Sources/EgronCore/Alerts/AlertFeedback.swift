@@ -108,7 +108,7 @@ public struct AlertFeedbackLedger: Codable, Sendable {
 /// How loud the findings feed has been: per-kind counts and per-hour
 /// percentiles inside a window. Fatigue is the signal that a detector's
 /// threshold (or the user's marks) needs tuning — not that the traffic is safe.
-public struct AlertFatigue: Sendable {
+public struct AlertFatigue: Sendable, Equatable {
     public struct KindCount: Sendable, Identifiable, Hashable {
         public var id: String { rawValue }
         public var rawValue: String

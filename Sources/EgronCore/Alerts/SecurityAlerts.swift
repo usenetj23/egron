@@ -54,6 +54,24 @@ public enum SecurityAlertKind: String, Sendable, Codable, Hashable, CaseIterable
         }
     }
 
+    /// The first concrete step this finding deserves — the suggestion layer the
+    /// alert row shows with or without a local model configured, derived from
+    /// the same reasoning as `builtInExplanation`. Volume-only or uncorrelated
+    /// findings never suggest blocking: a block needs either an external
+    /// reputation signal (threat intel) or a correlated kill chain.
+    public var suggestedAction: AIRecommendation {
+        switch self {
+        case .threatHit, .killchain: .block
+        case .exfiltrationBurst, .beacon, .dnsTunnel, .dga, .mlAnomaly, .flowDrift, .dualUse,
+             .unattendedEgress, .portScan, .connectionBurst, .bruteForce, .suspiciousPort,
+             .uploadSpike, .watchlistHit, .aiSpike, .volumeDeviation: .monitor
+        // A file path, a loopback sender, the router or a network name: never something to block.
+        case .canaryTampered, .honeyPortProbe, .arpSpoof, .wifiTwin: .monitor
+        case .newHost, .shadowAI, .cleartext, .repeatedBlock: .log
+        case .custom: .none
+        }
+    }
+
     /// Wiretap's alert cards always carry a plain-language explanation box —
     /// the local model is the optional extra, never the baseline. These texts
     /// are built in, offline, and name what to do next.

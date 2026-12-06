@@ -96,6 +96,13 @@ struct AlertFeedbackTests {
         #expect(fatigue.p90PerHour == 1)
     }
 
+    @Test("Fatigue snapshots compare by value, so an unchanged one need not be republished")
+    func fatigueEquality() {
+        let a = alert(.newHost, "a.example", at: now.addingTimeInterval(-600))
+        #expect(AlertFatigue.analyze(alerts: [a], now: now) == AlertFatigue.analyze(alerts: [a], now: now))
+        #expect(AlertFatigue.analyze(alerts: [a], now: now) != AlertFatigue.analyze(alerts: [], now: now))
+    }
+
     @Test("An empty feed reads as quiet, not as an error")
     func emptyFatigue() {
         let fatigue = AlertFatigue.analyze(alerts: [], now: now)

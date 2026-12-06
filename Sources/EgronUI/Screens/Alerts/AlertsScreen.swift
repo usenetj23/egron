@@ -71,10 +71,14 @@ struct AlertsScreen: View {
                 .foregroundStyle(.secondary)
                 .padding(.vertical, Theme.Spacing.s)
         } else {
-            VStack(spacing: 0) {
-                ForEach(alerts) { alert in
+            // Snapshot once: `alerts` is a computed filter; touching it inside the
+            // row closure would re-filter the whole array per rendered row. Lazy
+            // rows keep a feed of hundreds of findings from rendering at once.
+            let list = alerts
+            LazyVStack(spacing: 0) {
+                ForEach(list) { alert in
                     SecurityAlertRow(alert: alert)
-                    if alert.id != alerts.last?.id { Divider() }
+                    if alert.id != list.last?.id { Divider() }
                 }
             }
         }
@@ -141,8 +145,11 @@ private struct SecurityAlertRow: View {
                 Text(alert.message).font(.callout).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: Theme.Spacing.m)
                 TagLabel(alert.kind.title, tone: alert.severity == .critical ? .danger : alert.severity == .warning ? .warning : .info)
-                Text(Formatting.relativeTime(from: alert.occurredAt))
-                    .font(.caption).foregroundStyle(.secondary).tabularNumbers()
+                // The feed republishes only when its contents change, so the age ticks on its own.
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    Text(Formatting.relativeTime(from: alert.occurredAt, to: context.date))
+                        .font(.caption).foregroundStyle(.secondary).tabularNumbers()
+                }
             }
             HStack(spacing: Theme.Spacing.s) {
                 Button { withAnimation(.easeOut(duration: 0.15)) { details.toggle() } } label: {
@@ -197,9 +204,47 @@ private struct SecurityAlertRow: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
             }
+            suggestion
             explanation
         }
         .padding(.vertical, Theme.Spacing.s)
+    }
+
+    /// The suggested next step: the local model's parsed recommendation when one
+    /// exists for this finding, otherwise the kind's built-in first step. Only
+    /// actionable recommendations (block / allow / monitor) get a chip — "no
+    /// action needed" findings stay quiet instead of padding the feed.
+    @ViewBuilder private var suggestion: some View {
+        let aiRec = model.aiRecommendation(for: alert.id)
+        let rec = aiRec ?? alert.kind.suggestedAction
+        if rec == .block || rec == .allow || rec == .monitor {
+            let tint: Color = rec == .block ? Theme.denied : rec == .allow ? Theme.allowed : Theme.accent
+            HStack(spacing: Theme.Spacing.s) {
+                Image(systemName: aiRec == nil ? "lightbulb" : "sparkles")
+                    .foregroundStyle(tint)
+                Text("Suggested: \(rec.label)")
+                    .font(.caption.weight(.semibold))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(tint.opacity(0.15), in: Capsule())
+                    .foregroundStyle(tint)
+                Spacer()
+                if rec == .block, alert.kind.entityIsHost, !alert.entity.hasPrefix("app:") {
+                    Button("Block 24 h", systemImage: "clock.badge.xmark") {
+                        model.blockSecurityAlertTemporarily(alert)
+                    }
+                    .controlSize(.small)
+                    .help("Adds a temporary deny rule that expires after 24 hours")
+                } else if rec == .monitor, alert.kind == .flowDrift,
+                          let process = alert.entity.split(separator: ":", omittingEmptySubsequences: false).last.map(String.init) {
+                    Button("Re-baseline", systemImage: "arrow.clockwise.circle") {
+                        model.rebaselineFlowDNA(process)
+                    }
+                    .controlSize(.small)
+                    .help("Accept this behaviour as the process's new baseline")
+                }
+            }
+            .padding(.vertical, 2)
+        }
     }
 
     @ViewBuilder private var explanation: some View {

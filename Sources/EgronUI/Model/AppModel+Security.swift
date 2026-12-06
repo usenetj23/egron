@@ -121,11 +121,18 @@ extension AppModel {
         result = SecurityAlert.uniqued(result)
         result.sort { ($0.severity, $0.occurredAt, $0.id) > ($1.severity, $1.occurredAt, $1.id) }
         actOnNewCriticals(result, now: now)
-        securityAlerts = result
-        alertFatigue = AlertFatigue.analyze(alerts: securityAlerts, now: now)
-        securityAudit = AuditEngine.evaluate(alerts: securityAlerts, connections: window,
+        // Publish only when something actually changed. The feed renders hundreds of
+        // rows; re-assigning an equal array still invalidates every observer and
+        // re-renders the whole list on every housekeeping pass.
+        if result != securityAlerts {
+            securityAlerts = result
+        }
+        // The fatigue window slides with time even when the feed is unchanged.
+        let fatigue = AlertFatigue.analyze(alerts: result, now: now)
+        if fatigue != alertFatigue { alertFatigue = fatigue }
+        securityAudit = AuditEngine.evaluate(alerts: result, connections: window,
                                              activeRules: rules.filter(\.isEnabled).count, now: now)
-        privacyScore = PrivacyScoreEngine.evaluate(connections: window, alerts: securityAlerts,
+        privacyScore = PrivacyScoreEngine.evaluate(connections: window, alerts: result,
                                                    resolvedHosts: resolvedHosts)
         resolveMissingHosts(window: window)
     }
@@ -425,21 +432,49 @@ extension AppModel {
         blockHost(alert.entity)
     }
 
+    /// Temporary deny rule for an alert's destination: expires after `hours`
+    /// and lands in the review queue unapproved, so answering an alert never
+    /// raises a permanent wall by accident. Skipped when an equal-or-stronger
+    /// deny rule already covers the destination.
+    public func blockSecurityAlertTemporarily(_ alert: SecurityAlert, hours: Int = 24) {
+        guard !alert.entity.hasPrefix("app:") else { return }
+        blockHost(alert.entity, lifetime: .until(Date().addingTimeInterval(TimeInterval(hours) * 3_600)), unapproved: true)
+    }
+
     /// Deny rule for a host or address, every application, any port.
-    public func blockHost(_ host: String) {
+    public func blockHost(_ host: String, lifetime: RuleLifetime = .forever, unapproved: Bool = false) {
         guard let g = defaultGroup else { return }
-        let server: ServerMatcher
-        if let known = connections.first(where: { $0.endpoint.displayHost == host })?.endpoint.host {
-            server = .host(known)
-        } else if let cidr = CIDR(host) {
-            server = .cidr(cidr)
-        } else {
-            server = .domain(DomainName.baseDomain(of: host))
-        }
-        let cond = RuleCondition(app: .any, server: server, port: .any, transport: .any, direction: .outgoing)
+        let cond = RuleCondition(app: .any, server: serverMatcher(for: host), port: .any,
+                                 transport: .any, direction: .outgoing)
         let same: (Rule) -> Bool = { $0.action == .deny && $0.condition == cond }
-        guard !rules.contains(where: same) else { return }
-        addRule(Rule(action: .deny, condition: cond, groupID: g.id))
+        if let existing = rules.first(where: same) {
+            // A rule that lasts at least as long already covers the request; a permanent
+            // block asked for over a temporary one makes that rule permanent instead.
+            guard lifetime == .forever, existing.lifetime != .forever else { return }
+            var upgraded = existing
+            upgraded.lifetime = .forever
+            upgraded.isUnapproved = existing.isUnapproved && unapproved
+            updateRule(upgraded)
+            return
+        }
+        addRule(Rule(action: .deny, condition: cond, lifetime: lifetime, groupID: g.id, isUnapproved: unapproved))
+    }
+
+    /// The server matcher for a host string: a hostname this machine already
+    /// resolved wins, then CIDR literals, then the base domain.
+    private func serverMatcher(for host: String) -> ServerMatcher {
+        if let known = connections.first(where: { $0.endpoint.displayHost == host })?.endpoint.host {
+            return .host(known)
+        }
+        if let cidr = CIDR(host) { return .cidr(cidr) }
+        return .domain(DomainName.baseDomain(of: host))
+    }
+
+    /// Wiretap `rebaseline`: accept the process's recent behaviour as its new
+    /// baseline — the "legit update, my bad" button for Flow Drift alerts.
+    public func rebaselineFlowDNA(_ process: String) {
+        guard flowDNA.rebaseline(process: process) else { return }
+        refreshSecurityIntelligence()
     }
 
     /// Jump to the Network Monitor filtered on the alert's entity.
@@ -475,13 +510,17 @@ extension AppModel {
                 .init(role: "system", content: """
                 You are a security assistant inside Egron, a personal firewall. Given the detected findings, \
                 give a short prioritised assessment: what looks genuinely risky, what is probably benign, and \
-                the two or three concrete next steps a careful user should take. Plain language, no preamble.
+                the two or three concrete next steps a careful user should take. Plain language, no preamble. \
+                End with exactly one final line of this form, naming the single best action for the user: \
+                RECOMMENDATION: block | allow | monitor | log | none
                 """),
                 .init(role: "user", content: facts),
             ])
             do {
-                let text = try await explainer.complete(request, baseURL: endpoint)
+                let raw = try await explainer.complete(request, baseURL: endpoint)
+                let (text, recommendation) = AlertExplainer.parseReply(raw)
                 self?.aiExplanations[id] = text
+                if let recommendation { self?.aiRecommendations[id] = recommendation }
             } catch {
                 self?.aiExplanations[id] = "The model did not answer: \(error.localizedDescription)"
             }

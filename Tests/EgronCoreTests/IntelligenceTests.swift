@@ -180,4 +180,42 @@ struct AlertExplanationTests {
         #expect(AlertExplainer.isLoopback("http://localhost:11434/v1"))
         #expect(!AlertExplainer.isLoopback("https://api.openai.com/v1"))
     }
+
+    @Test("parseReply splits the trailing RECOMMENDATION line off the explanation")
+    func parseRecommendation() {
+        let raw = """
+        The host looks benign — it is a Google reverse-DNS name.
+        Watch it for a day.
+        RECOMMENDATION: monitor
+        """
+        let (text, rec) = AlertExplainer.parseReply(raw)
+        #expect(rec == .monitor)
+        #expect(!text.contains("RECOMMENDATION"))
+        #expect(text.contains("Google reverse-DNS"))
+    }
+
+    @Test("parseReply tolerates markdown noise, case and unknown values")
+    func parseNoise() {
+        let (_, rec) = AlertExplainer.parseReply("All good.\n**Recommendation:** **Block**")
+        #expect(rec == .block)
+        #expect(AlertExplainer.parseReply("No line here.").1 == nil)
+        #expect(AlertExplainer.parseReply("RECOMMENDATION: delete-everything").1 == nil)
+    }
+
+    @Test("parseReply reads an emphasised or code-formatted key")
+    func parseEmphasisedKey() {
+        let bold = AlertExplainer.parseReply("Looks risky.\n**RECOMMENDATION**: block")
+        #expect(bold.recommendation == .block)
+        #expect(bold.text == "Looks risky.")
+        let code = AlertExplainer.parseReply("Looks fine.\n`RECOMMENDATION`: `log`")
+        #expect(code.recommendation == .log)
+        #expect(code.text == "Looks fine.")
+    }
+
+    @Test("parseReply splits CRLF replies without losing the explanation")
+    func parseCRLF() {
+        let (text, rec) = AlertExplainer.parseReply("Looks risky.\r\nCheck the app.\r\nRECOMMENDATION: block\r\n")
+        #expect(rec == .block)
+        #expect(text == "Looks risky.\nCheck the app.")
+    }
 }

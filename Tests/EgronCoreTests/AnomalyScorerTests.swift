@@ -103,6 +103,7 @@ struct AnomalyScorerTests {
         let kind = SecurityAlertKind.volumeDeviation
         #expect(kind.title == "Volume deviation")
         #expect(kind.entityIsHost == false)
+        #expect(kind.suggestedAction == .monitor)
         #expect(!kind.builtInExplanation.isEmpty)
     }
 

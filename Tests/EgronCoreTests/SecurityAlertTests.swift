@@ -98,6 +98,20 @@ struct SecurityAlertTests {
         let alerts = SecurityAlertEngine.evaluate(connections: [big], now: now)
         #expect(alerts.contains { $0.kind == .uploadSpike })
     }
+
+    @Test("Suggested actions follow the detector doctrine: block only on reputation or correlation")
+    func suggestedActions() {
+        #expect(SecurityAlertKind.threatHit.suggestedAction == .block)
+        #expect(SecurityAlertKind.killchain.suggestedAction == .block)
+        #expect(SecurityAlertKind.exfiltrationBurst.suggestedAction == .monitor)
+        #expect(SecurityAlertKind.mlAnomaly.suggestedAction == .monitor)
+        #expect(SecurityAlertKind.flowDrift.suggestedAction == .monitor)
+        #expect(SecurityAlertKind.newHost.suggestedAction == .log)
+        #expect(SecurityAlertKind.repeatedBlock.suggestedAction == .log)
+        #expect(SecurityAlertKind.custom.suggestedAction == .none)
+        // No kind suggests "allow" — an alert row never proposes whitelisting.
+        #expect(SecurityAlertKind.allCases.allSatisfy { $0.suggestedAction != .allow })
+    }
 }
 
 @Suite("Audit and privacy")
