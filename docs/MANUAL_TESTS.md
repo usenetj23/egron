@@ -116,6 +116,9 @@ installed in `/Applications`, after Diagnostics passes.
 ## Menu bar and appearance
 
 - [ ] The menu bar panel keeps its height in every state.
+- [ ] Settings, General, Menu Bar: each part appears on and leaves the item at once, in light and dark menu bars.
+- [ ] With the panel open, the app list keeps its rows while traffic changes; closing and reopening ranks it again.
+- [ ] Lockdown shows a padlock in the item whatever parts are on.
 - [ ] Prompts and screens read well in light and dark appearance.
 
 ## Tripwire, forwarding and command line

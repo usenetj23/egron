@@ -86,7 +86,6 @@ struct NoLoginItem: LoginItemControlling {
         #expect(m.liveInRate > 0 && m.liveOutRate > 0 && m.appRates[T.slack.id] ?? 0 > 0)
         let report = m.trafficReport(range: .h24)
         #expect(report.totals.bytesIn == 4000 && report.topApps.first?.app.name == "Slack")
-        #expect(m.mostActive().first?.app.name == "Slack")
         #expect(report.totals.denied == 1 && report.topDestinations.first { $0.host == "ads.tracker.example" }?.denied == true)
     }
 

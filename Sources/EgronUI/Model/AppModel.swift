@@ -90,8 +90,8 @@ public final class AppModel {
     /// Per-second byte rates attributed to individual rules, rebuilt every tick. Rules with
     /// no traffic in the current second are absent. View state only — never persisted.
     public internal(set) var ruleRates: [UUID: RuleRate] = [:]
-    /// The last `MenuBarSpeedImage.historyLength` seconds of whole system rates, oldest first, for the menu bar
-    /// traces. Recorded only while the menu bar shows network speed.
+    /// The last `MenuBarItemImage.historyLength` seconds of whole system rates, oldest first, for the menu bar
+    /// graph. Recorded only while the menu bar draws one.
     public internal(set) var speedHistory: [RatePoint] = []
     /// Bucketed history. Not observed because it changes on every sample; read it through `trafficSeries(for:)` and
     /// `trafficReport(...)`, which refresh observers once a second.

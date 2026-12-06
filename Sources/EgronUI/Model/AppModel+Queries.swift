@@ -305,15 +305,6 @@ extension AppModel {
         }
     }
 
-    public func mostActive(limit: Int = 3) -> [(app: AppIdentity, rate: Double, share: Double)] {
-        let ranked = appRates.filter { $0.value > 0 }.sorted { $0.value > $1.value }.prefix(limit)
-        let top = ranked.first?.value ?? 1
-        return ranked.compactMap { id, rate in
-            guard let app = connections.first(where: { $0.app.id == id })?.app else { return nil }
-            return (app, rate, rate / top)
-        }
-    }
-
     // MARK: - Blocklists
 
     public func checkBlocklists(_ query: String) -> BlocklistCheck {

@@ -54,7 +54,7 @@ The firewall is free: monitoring, alerts, rules, blocking and tracker protection
 - **Blocklists**: subscribe to lists on the web (updated weekly) or import text files of domains, addresses and ranges, with per-entry exceptions.
 - **Profiles**: enable rule groups and blocklists per profile; switch automatically by Wi-Fi network.
 - **Map and Traffic**: connections by destination country, or by city with the optional DB-IP city database, and per-app bytes sent and received over time.
-- **Menu bar**: current traffic, recently denied connections, mode and pause controls.
+- **Menu bar**: the item can show network speed, a traffic graph, the operating mode and the blocked count. Its panel has the last 5 minutes of traffic by app, recently denied connections, mode and pause controls.
 
 ## Install
 

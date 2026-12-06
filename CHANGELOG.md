@@ -6,6 +6,8 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **A menu bar item you can compose.** Settings turns on network speed, a traffic graph (bars or line), the operating
+  mode and the blocked count, in place of the earlier "Menu bar shows" picker. Network speed was started by NginxL.
 - **More ways to remember an answer.** 5 and 30 minutes, 1 week, Until Restart and Until Logout, in the alert, the
   rule editor and the default setting. Timed rules show the time they have left.
 - **AI providers.** Explanations can use the Apple on-device model, Ollama, OpenAI, Anthropic, Google Gemini or
@@ -125,6 +127,10 @@ All notable changes to Egron. Each version links to its GitHub release, where th
   padlock during Lockdown.
 
 ### Changed
+
+- **New menu bar panel.** The last 5 minutes as an upload and download chart, the apps that moved the most data in
+  that time, Recently Denied, totals for 24 hours and DNS encryption state. The app list keeps its rows while the
+  panel is open instead of reshuffling every second.
 
 - Known Trackers is off on a new install until you say yes to the question on first launch.
 - **The Alerts screen stays responsive** with hundreds of findings: the list updates only when its contents change.

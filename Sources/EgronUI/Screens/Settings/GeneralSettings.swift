@@ -24,17 +24,12 @@ struct GeneralSettings: View {
                         Button("Open Login Items…") { model.openLoginItemSettings() }
                     }
                 }
-                Toggle("Show menu bar icon", isOn: model.setting(\.showMenuBarIcon))
-                if model.settings.showMenuBarIcon {
-                    Picker("Menu bar shows", selection: model.setting(\.menuBarDisplay)) {
-                        ForEach(AppSettings.MenuBarDisplay.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                }
                 Toggle("Show Dock icon", isOn: model.setting(\.showDockIcon))
                     .disabled(!model.settings.showMenuBarIcon)
                     .help("With the menu bar icon hidden, the Dock icon always shows. It also shows while an Egron window is open.")
                 Toggle("Ask before quitting", isOn: model.setting(\.askBeforeQuitting))
             }
+            menuBarSection
             Section {
                 Toggle("Require authentication to change settings", isOn: model.setting(\.settingsEditingProtected))
                 if model.settings.settingsEditingProtected {
@@ -50,6 +45,22 @@ struct GeneralSettings: View {
         }
         .formStyle(.grouped)
         .onAppear { model.syncLoginItem() }
+    }
+
+    private var menuBarSection: some View {
+        Section("Menu Bar") {
+            Toggle("Show menu bar icon", isOn: model.setting(\.showMenuBarIcon))
+            Group {
+                Toggle("Network speed", isOn: model.setting(\.menuBarItem.speed))
+                Picker("Traffic graph", selection: model.setting(\.menuBarItem.graph)) {
+                    ForEach(MenuBarItemStyle.Graph.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                Toggle("Operating mode", isOn: model.setting(\.menuBarItem.mode))
+                Toggle("Blocked count", isOn: model.setting(\.menuBarItem.blocked))
+            }
+            .disabled(!model.settings.showMenuBarIcon)
+        }
     }
 
     private func updatesSection(_ updater: any SoftwareUpdater) -> some View {

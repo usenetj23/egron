@@ -507,9 +507,9 @@ extension AppModel {
         for (id, down) in accumulatedRuleIn where ruleRateMap[id] == nil { ruleRateMap[id] = RuleRate(up: 0, down: down / dt) }
         if ruleRates != ruleRateMap { ruleRates = ruleRateMap }
         accumulatedRuleIn.removeAll(keepingCapacity: true); accumulatedRuleOut.removeAll(keepingCapacity: true)
-        if settings.menuBarDisplay == .rates {
+        if settings.menuBarItem.drawsHistory {
             speedHistory.append(RatePoint(received: inRate, sent: outRate))
-            if speedHistory.count > MenuBarSpeedImage.historyLength { speedHistory.removeFirst() }
+            if speedHistory.count > MenuBarItemImage.historyLength { speedHistory.removeFirst() }
         } else if !speedHistory.isEmpty {
             speedHistory = []
         }

@@ -4,32 +4,44 @@ import EgronCore
 
 // MARK: - Shared chrome
 
-private struct PanelCard<Content: View>: View {
-    let height: CGFloat
-    var padding = EdgeInsets(top: MenuBarMetrics.cardInsetTop, leading: 12, bottom: MenuBarMetrics.cardInsetBottom, trailing: 12)
-    @ViewBuilder var content: Content
-
-    var body: some View {
-        content
-            .padding(padding)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .frame(height: height)
-            .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
+extension OperatingMode {
+    var tint: Color {
+        switch self { case .alert: Theme.accent; case .silentAllow: Theme.allowed; case .silentDeny: Theme.denied }
     }
 }
 
-private func agoText(_ date: Date) -> String {
-    let s = Formatting.relativeTime(from: date, nowLabel: "just now")
-    return s == "just now" ? s : "\(s) ago"
+private struct PanelBackground: ViewModifier {
+    let height: CGFloat
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous)
+        content
+            .padding(.horizontal, 10)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .frame(height: height)
+            .background(.fill.quaternary, in: shape)
+            .contentShape(shape)
+    }
+}
+
+private extension View {
+    func panelBackground(height: CGFloat) -> some View { modifier(PanelBackground(height: height)) }
+}
+
+private func symbolTile(_ name: String, color: Color) -> some View {
+    Image(systemName: name)
+        .font(.system(size: 14, weight: .semibold))
+        .foregroundStyle(color)
+        .frame(width: 28, height: 28)
+        .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .accessibilityHidden(true)
 }
 
 // MARK: - Header
 
-/// The status line reserves two lines so the header height never changes.
+/// The operating mode, with the filter status under it, and the network filter switch.
 struct MenuBarHeader: View {
     @Environment(AppModel.self) private var model
-
-    private var isProtecting: Bool { model.status.isFiltering && model.filterEnabled }
 
     private var detail: String? {
         switch model.status {
@@ -41,267 +53,44 @@ struct MenuBarHeader: View {
     }
 
     var body: some View {
-        HStack(spacing: 10) {
-            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                .fill(.background)
-                .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Theme.hairline.opacity(0.6)))
-                .frame(width: 32, height: 32)
-                .overlay { EgronMarkView(height: 15) }
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text("Egron").font(.headline)
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    statusIcon.frame(width: 12)
-                    Text(model.menuBarStatusText)
-                        .font(.caption).foregroundStyle(.secondary)
-                        .lineLimit(2, reservesSpace: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
+        HStack(spacing: MenuBarMetrics.spacing) {
+            Menu {
+                Picker("Operating mode", selection: Binding(get: { model.mode }, set: { model.setMode($0, by: .user) })) {
+                    ForEach(OperatingMode.allCases) { Label($0.title, systemImage: $0.symbolName).tag($0) }
                 }
-                .help(detail ?? model.menuBarStatusText)
-                .accessibilityElement(children: .combine)
-                .accessibilityHint(detail ?? "")
+                .pickerStyle(.inline)
+            } label: {
+                HStack(spacing: 10) {
+                    symbolTile(model.mode.symbolName, color: model.mode.tint)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(model.mode.title).font(.callout.weight(.semibold)).lineLimit(1)
+                        Text(model.menuBarStatusText)
+                            .font(.caption).foregroundStyle(.secondary)
+                            .lineLimit(2, reservesSpace: true)
+                    }
+                }
+                .panelBackground(height: MenuBarMetrics.header)
             }
-            Spacer(minLength: 8)
-            Toggle("Network filter", isOn: Binding(get: { model.filterEnabled }, set: { model.setFilterEnabled($0, by: .user) }))
-                .disabled(model.isSettingsLocked && model.filterEnabled)
-                .toggleStyle(.switch).labelsHidden()
-                .help(model.filterEnabled ? "Turn the network filter off" : "Turn the network filter on")
+            .menuStyle(.button)
+            .menuIndicator(.hidden)
+            .buttonStyle(.plain)
+            .disabled(model.isSettingsLocked)
+            .help(model.isSettingsLocked ? "Settings are locked. Unlock them in Settings to change the mode." : detail ?? model.mode.summary)
+            .accessibilityLabel("Operating mode")
+            .accessibilityValue("\(model.mode.title), \(model.menuBarStatusText)")
+
+            Toggle(isOn: Binding(get: { model.filterEnabled }, set: { model.setFilterEnabled($0, by: .user) })) {
+                Image(systemName: "power")
+                    .font(.system(size: 18, weight: .semibold))
+                    .frame(width: 34, height: MenuBarMetrics.header - 16)
+            }
+            .toggleStyle(.button)
+            .controlSize(.large)
+            .disabled(model.isSettingsLocked && model.filterEnabled)
+            .help(model.filterEnabled ? "Turn the network filter off" : "Turn the network filter on")
+            .accessibilityLabel("Network filter")
         }
-        .padding(.horizontal, 4)
         .frame(height: MenuBarMetrics.header)
-    }
-
-    @ViewBuilder private var statusIcon: some View {
-        if isProtecting {
-            LiveDot(isLive: true, size: 7)
-        } else {
-            Image(systemName: "exclamationmark.triangle.fill").font(.caption2).foregroundStyle(Theme.attention).accessibilityHidden(true)
-        }
-    }
-}
-
-// MARK: - Live traffic
-
-struct MenuBarTrafficCard: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        PanelCard(height: MenuBarMetrics.traffic) {
-            VStack(alignment: .leading, spacing: 4) {
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    RateLabel(rate: model.liveInRate, direction: "in", symbol: "arrow.down", color: Theme.incoming)
-                    RateLabel(rate: model.liveOutRate, direction: "out", symbol: "arrow.up", color: Theme.outgoing)
-                    Spacer(minLength: 0)
-                    Text("Last 5 min").font(.caption).foregroundStyle(.secondary).lineLimit(1).fixedSize()
-                }
-                .frame(height: 20)
-                TrafficSparkline(samples: model.trafficSeries(for: .m5), height: MenuBarMetrics.sparkline)
-            }
-        }
-    }
-}
-
-private struct RateLabel: View {
-    let rate: Double, direction: String, symbol: String, color: Color
-
-    var body: some View {
-        let parts = Formatting.rateParts(rate)
-        HStack(alignment: .firstTextBaseline, spacing: 3) {
-            Image(systemName: symbol).font(.system(size: 10, weight: .bold)).foregroundStyle(color).frame(width: 12)
-            Text(parts.value)
-                .font(.system(size: 15, weight: .bold)).tabularNumbers()
-                .lineLimit(1).minimumScaleFactor(0.7)
-                .frame(width: 38, alignment: .trailing)
-            Text("\(parts.unit) \(direction)")
-                .font(.caption).foregroundStyle(.secondary).tabularNumbers()
-                .lineLimit(1).minimumScaleFactor(0.8)
-                .frame(width: 44, alignment: .leading)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(parts.value) \(parts.unit), \(direction == "in" ? "incoming" : "outgoing")")
-    }
-}
-
-// MARK: - Mode
-
-struct MenuBarModeCard: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        PanelCard(height: MenuBarMetrics.mode, padding: EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)) {
-            VStack(alignment: .leading, spacing: 10) {
-                HStack(alignment: .top, spacing: 6) {
-                    ForEach(OperatingMode.allCases) { mode in
-                        ModeButton(mode: mode, isSelected: model.mode == mode) { model.setMode(mode, by: .user) }
-                    }
-                }
-                .disabled(model.isSettingsLocked)
-                .help(model.isSettingsLocked ? "Settings are locked. Unlock them in Settings to change the mode." : "")
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel("Operating mode")
-                Text(model.mode.summary)
-                    .font(.caption).foregroundStyle(.secondary)
-                    .lineLimit(2, reservesSpace: true)
-                    .padding(.horizontal, 2)
-            }
-        }
-    }
-}
-
-extension OperatingMode {
-    var tint: Color {
-        switch self { case .alert: Theme.accent; case .silentAllow: Theme.allowed; case .silentDeny: Theme.denied }
-    }
-}
-
-private struct ModeButton: View {
-    let mode: OperatingMode
-    let isSelected: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            VStack(spacing: 6) {
-                Image(systemName: mode.symbolName)
-                    .font(.system(size: 19, weight: .medium))
-                    .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
-                    .frame(width: 44, height: 44)
-                    .background(Circle().fill(isSelected ? AnyShapeStyle(mode.tint) : AnyShapeStyle(.fill.tertiary)))
-                    .shadow(color: isSelected ? mode.tint.opacity(0.35) : .clear, radius: 5, y: 2)
-                Text(mode.title)
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.85)
-            }
-            .frame(maxWidth: .infinity)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel(mode.title)
-        .accessibilityHint(mode.summary)
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
-    }
-}
-
-// MARK: - Profile
-
-struct MenuBarProfileRow: View {
-    @Environment(AppModel.self) private var model
-
-    private var subtitle: String {
-        guard let profile = model.activeProfile else { return model.profiles.isEmpty ? "Create one in Profiles" : "Choose a profile" }
-        return model.settings.switchProfilesAutomatically ? profile.subtitle : "Automatic switching is off"
-    }
-
-    var body: some View {
-        Menu {
-            Picker("Profile", selection: Binding<UUID?>(get: { model.activeProfileID }, set: { if let id = $0 { model.switchProfile(id) } })) {
-                ForEach(model.profiles) { profile in
-                    Label(profile.name, systemImage: profile.symbolName).tag(Optional(profile.id))
-                }
-            }
-            .pickerStyle(.inline)
-        } label: {
-            HStack(spacing: 10) {
-                Image(systemName: model.activeProfile?.symbolName ?? "person.crop.circle")
-                    .font(.system(size: 13, weight: .medium))
-                    .foregroundStyle(Theme.accent)
-                    .frame(width: 28, height: 28)
-                    .background(Circle().fill(Theme.accent.opacity(0.14)))
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(model.activeProfile.map { "Profile: \($0.name)" } ?? (model.profiles.isEmpty ? "No profiles" : "No profile active"))
-                        .font(.callout.weight(.semibold)).lineLimit(1)
-                    Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-                Spacer(minLength: 8)
-                Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.semibold)).foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 12)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .background(.fill.quaternary, in: RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
-            .contentShape(RoundedRectangle(cornerRadius: Theme.Radius.panel, style: .continuous))
-        }
-        .menuStyle(.button)
-        .menuIndicator(.hidden)
-        .buttonStyle(.plain)
-        .disabled(model.profiles.isEmpty)
-        .frame(height: MenuBarMetrics.profile)
-        .help("Switch profile")
-        .accessibilityLabel("Profile")
-        .accessibilityValue(model.activeProfile?.name ?? "None")
-    }
-}
-
-// MARK: - Pause
-
-struct MenuBarPauseRow: View {
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        PanelCard(height: MenuBarMetrics.pause, padding: EdgeInsets(top: 0, leading: 12, bottom: 0, trailing: 12)) {
-            HStack(spacing: 10) {
-                Image(systemName: model.pause == nil ? "pause" : "play.fill")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(model.pause == nil ? Theme.accent : Theme.attention)
-                    .frame(width: 28, height: 28)
-                    .background(Circle().fill((model.pause == nil ? Theme.accent : Theme.attention).opacity(0.14)))
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 1) {
-                    if let pause = model.pause {
-                        Text("Protection paused").font(.callout.weight(.semibold)).lineLimit(1)
-                        PauseTimeLeft(pause: pause).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    } else {
-                        Text("Pause protection").font(.callout.weight(.semibold)).lineLimit(1)
-                        Text("Allow everything for a while").font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                    }
-                }
-                Spacer(minLength: 8)
-                PauseControl()
-                    .menuStyle(.button).buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
-            }
-            .frame(maxHeight: .infinity)
-        }
-    }
-}
-
-// MARK: - Fixed-row list
-
-/// Exactly `MenuBarMetrics.rowCount` slots; missing items leave their slot empty.
-private struct FixedRows<Item: Identifiable, Row: View>: View {
-    let items: [Item]
-    let rowHeight: CGFloat
-    let emptyText: String
-    @ViewBuilder let row: (Item) -> Row
-
-    var body: some View {
-        VStack(spacing: 0) {
-            ForEach(0..<MenuBarMetrics.rowCount, id: \.self) { index in
-                Group {
-                    if index < items.count { row(items[index]) } else { Color.clear }
-                }
-                .frame(height: rowHeight)
-            }
-        }
-        .overlay {
-            if items.isEmpty {
-                Text(emptyText).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
-        }
-    }
-}
-
-private struct CardTitle<Accessory: View>: View {
-    let title: String
-    @ViewBuilder let accessory: Accessory
-
-    var body: some View {
-        HStack {
-            Text(title).font(.callout.weight(.semibold))
-            Spacer(minLength: 0)
-            accessory
-        }
-        .frame(height: MenuBarMetrics.cardTitle)
     }
 }
 
@@ -311,85 +100,108 @@ struct MenuBarRecentlyDenied: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        let denied = Array(model.recentlyDenied(limit: MenuBarMetrics.rowCount))
-        PanelCard(height: MenuBarMetrics.denied) {
-            VStack(alignment: .leading, spacing: 0) {
-                CardTitle(title: "Recently Denied") {
-                    HStack(spacing: 10) {
-                        Button("What Was Blocked…") {
-                            model.openWindow(id: AppModel.whatWasBlockedWindowID)
-                        }
-                        .help("Review what was denied in the last hour")
-                        Button("Show all") { model.showDeniedInMonitor() }
-                            .disabled(denied.isEmpty)
-                    }
-                    .buttonStyle(.plain).font(.caption.weight(.semibold)).foregroundStyle(Theme.accent)
-                }
-                FixedRows(items: denied, rowHeight: MenuBarMetrics.deniedRow, emptyText: "Nothing denied recently") { connection in
-                    DeniedRow(connection: connection) { model.presentNewRuleEditor(for: connection) }
+        let denied = model.recentlyDenied(limit: 5)
+        Menu {
+            ForEach(denied) { connection in
+                Button("Allow \(connection.app.name) to \(connection.endpoint.displayHost)…") {
+                    model.presentNewRuleEditor(for: connection)
                 }
             }
+            if !denied.isEmpty { Divider() }
+            Button("What Was Blocked…") { model.openWindow(id: AppModel.whatWasBlockedWindowID) }
+            Button("Show All Denied") { model.showDeniedInMonitor() }
+                .disabled(denied.isEmpty)
+        } label: {
+            HStack(spacing: 10) {
+                Text("\(model.deniedCount(last: 300))")
+                    .font(.callout.weight(.semibold)).tabularNumbers()
+                    .frame(minWidth: 28, minHeight: 24)
+                    .background(.fill.tertiary, in: Capsule())
+                Text("Recently Denied").font(.callout.weight(.semibold))
+                Spacer(minLength: 0)
+                Image(systemName: "chevron.right").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            }
+            .panelBackground(height: MenuBarMetrics.denied)
         }
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Recently denied")
+        .accessibilityValue("\(model.deniedCount(last: 300)) in the last 5 minutes")
     }
 }
 
-private struct DeniedRow: View {
-    let connection: Connection
-    let allow: () -> Void
+// MARK: - Tiles
 
-    var body: some View {
-        HStack(spacing: 10) {
-            AppIconTile(app: connection.app, size: 24)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(connection.app.name).font(.callout.weight(.semibold)).lineLimit(1)
-                Text("\(connection.endpoint.displayHost), \(agoText(connection.lastSeen))")
-                    .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-            }
-            Spacer(minLength: 6)
-            Button("Allow…", action: allow)
-                .buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
-                .accessibilityLabel("Allow \(connection.app.name) to connect to \(connection.endpoint.displayHost)")
-                .accessibilityHint("Opens the rule editor")
-        }
-        .accessibilityElement(children: .contain)
+/// Whether names are looked up over an encrypted connection, and for whom.
+enum DNSEncryption: String {
+    case on = "On"
+    /// Only apps pointed at Egron's resolver.
+    case localOnly = "Local only"
+    case off = "Off"
+
+    init(enabled: Bool, upstream: String, resolverRunning: Bool, proxyActive: Bool) {
+        let upstreams = DNSUpstreamSet.parse(upstream).set?.upstreams ?? []
+        let encrypted = !upstreams.isEmpty && upstreams.allSatisfy { if case .plain = $0.kind { false } else { true } }
+        guard enabled, encrypted, resolverRunning || proxyActive else { self = .off; return }
+        self = proxyActive ? .on : .localOnly
     }
 }
 
-// MARK: - Most active
+extension AppModel {
+    var dnsEncryption: DNSEncryption {
+        DNSEncryption(enabled: settings.dnsProtectionEnabled, upstream: settings.dnsUpstreamURL,
+                      resolverRunning: dnsResolverRunning, proxyActive: dnsProxyState == .active)
+    }
+}
 
-struct MenuBarMostActive: View {
+struct MenuBarTiles: View {
     @Environment(AppModel.self) private var model
 
-    private struct Item: Identifiable {
-        let app: AppIdentity, rate: Double, share: Double
-        var id: String { app.id }
-    }
-
     var body: some View {
-        let items = model.mostActive(limit: MenuBarMetrics.rowCount).map { Item(app: $0.app, rate: $0.rate, share: $0.share) }
-        PanelCard(height: MenuBarMetrics.mostActive) {
-            VStack(alignment: .leading, spacing: 0) {
-                CardTitle(title: "Most Active Now") { EmptyView() }
-                FixedRows(items: items, rowHeight: MenuBarMetrics.activeRow, emptyText: "No activity right now") { item in
-                    HStack(spacing: 10) {
-                        AppIconTile(app: item.app, size: 20)
-                        Text(item.app.name).font(.callout).lineLimit(1)
-                        Spacer(minLength: 6)
-                        Capsule().fill(.fill.tertiary)
-                            .frame(width: 64, height: 5)
-                            .overlay(alignment: .leading) {
-                                Capsule().fill(Theme.accent).frame(width: 64 * min(1, max(0.04, item.share)), height: 5)
-                            }
-                            .accessibilityHidden(true)
-                        Text(Formatting.rate(item.rate))
-                            .font(.caption).foregroundStyle(.secondary).tabularNumbers().lineLimit(1)
-                            .frame(width: 72, alignment: .trailing)
+        let day = model.trafficSeries(for: .h24)
+        let denied = day.reduce(0) { $0 + $1.denied }
+        let sent = day.reduce(UInt64(0)) { $0 &+ $1.bytesOut }
+        let received = day.reduce(UInt64(0)) { $0 &+ $1.bytesIn }
+        HStack(spacing: MenuBarMetrics.spacing) {
+            Button { model.showDeniedInMonitor() } label: {
+                VStack(spacing: 4) {
+                    Text("Denied, 24 h").font(.caption).foregroundStyle(.secondary)
+                    Text(Formatting.count(denied)).font(.title2.weight(.semibold)).tabularNumbers().lineLimit(1)
+                }
+                .frame(maxWidth: .infinity)
+                .panelBackground(height: MenuBarMetrics.tiles)
+            }
+            VStack(spacing: MenuBarMetrics.spacing) {
+                Button { model.navigate(to: .traffic) } label: {
+                    HStack(spacing: 8) {
+                        symbolTile("chart.bar.fill", color: Theme.accent)
+                        Spacer(minLength: 0)
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text("\(Formatting.bytes(sent)) up")
+                            Text("\(Formatting.bytes(received)) down")
+                        }
+                        .font(.caption.weight(.semibold)).tabularNumbers().lineLimit(1)
                     }
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel("\(item.app.name), \(Formatting.rate(item.rate))")
+                    .panelBackground(height: MenuBarMetrics.tile)
+                }
+                .help("Traffic in the last 24 hours")
+                Button { model.openSettingsWindow() } label: {
+                    HStack(spacing: 8) {
+                        symbolTile("lock.shield", color: model.dnsEncryption == .off ? Color.secondary : Theme.allowed)
+                        Spacer(minLength: 0)
+                        VStack(alignment: .trailing, spacing: 0) {
+                            Text("DNS Encryption").font(.caption).foregroundStyle(.secondary)
+                            Text(model.dnsEncryption.rawValue).font(.caption.weight(.semibold))
+                        }
+                        .lineLimit(1)
+                    }
+                    .panelBackground(height: MenuBarMetrics.tile)
                 }
             }
         }
+        .buttonStyle(.plain)
+        .frame(height: MenuBarMetrics.tiles)
     }
 }
 
@@ -400,54 +212,88 @@ struct MenuBarFooter: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            footerButton(.networkMonitor)
-            footerButton(.rules)
-            Button {
-                model.setLockdown(!model.lockdown, by: .user)
-            } label: {
-                Image(systemName: model.lockdown ? "lock.fill" : "lock.open")
-                    .foregroundStyle(model.lockdown ? Theme.denied : Color.secondary)
-            }
-            .glassButton()
-            .buttonBorderShape(.circle)
-            .fixedSize()
-            // Engaging lockdown always works; lifting it is a settings change the lock guards.
-            .disabled(model.isSettingsLocked && model.lockdown)
-            .help(model.lockdown ? "Lift lockdown: only Allow rules pass right now"
-                                 : "Lockdown: cut every connection except Allow rules and the local network")
-            .accessibilityLabel(model.lockdown ? "Lift lockdown" : "Start lockdown")
-            Menu {
-                Button("Settings…") {
-                    model.openSettingsWindow()
-                }
-                .keyboardShortcut(",", modifiers: .command)
-                ReportProblemMenu(model: model)
-                Divider()
-                Button("Quit Egron") { model.quit() }
-                    .keyboardShortcut("q", modifiers: .command)
-            } label: {
-                Image(systemName: "gearshape")
-            }
-            .menuStyle(.button)
-            .menuIndicator(.hidden)
-            .glassButton()
-            .buttonBorderShape(.circle)
-            .fixedSize()
-            .help("Settings, report a problem and quit")
-            .accessibilityLabel("Settings, report a problem and quit")
+            Text("Egron").font(.callout.weight(.semibold)).foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            button(Route.networkMonitor.title, Route.networkMonitor.symbolName) { model.navigate(to: .networkMonitor) }
+            button(Route.rules.title, Route.rules.symbolName) { model.navigate(to: .rules) }
+            pauseControl
+            profileMenu
+            lockdownButton
+            settingsMenu
         }
+        .buttonStyle(.borderless)
+        .menuStyle(.button)
+        .menuIndicator(.hidden)
+        .padding(.horizontal, 4)
         .frame(height: MenuBarMetrics.footer)
     }
 
-    private func footerButton(_ route: Route) -> some View {
-        Button {
-            model.navigate(to: route)
-        } label: {
-            Label(route.title, systemImage: route.symbolName)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity)
+    private func icon(_ symbol: String, color: Color = .secondary) -> some View {
+        Image(systemName: symbol).font(.system(size: 15)).foregroundStyle(color).frame(width: 28, height: 26)
+    }
+
+    private func button(_ title: String, _ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { icon(symbol) }
+            .help(title)
+            .accessibilityLabel(title)
+    }
+
+    @ViewBuilder private var pauseControl: some View {
+        if model.pause != nil {
+            Button { model.resumeProtection() } label: { icon("play.fill", color: Theme.attention) }
+                .help("Resume protection now")
+                .accessibilityLabel("Resume protection")
+        } else {
+            Menu { PauseMenuItems() } label: { icon("pause") }
+                .fixedSize()
+                .disabled(!model.canPauseProtection || model.isSettingsLocked)
+                .help(model.canPauseProtection ? "Allow every connection for a while" : "Turn the network filter on to pause it")
+                .accessibilityLabel("Pause protection")
         }
-        .glassButton()
-        .buttonBorderShape(.capsule)
+    }
+
+    private var profileMenu: some View {
+        Menu {
+            Picker("Profile", selection: Binding<UUID?>(get: { model.activeProfileID }, set: { if let id = $0 { model.switchProfile(id) } })) {
+                ForEach(model.profiles) { profile in
+                    Label(profile.name, systemImage: profile.symbolName).tag(Optional(profile.id))
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            icon(model.activeProfile?.symbolName ?? "person.crop.circle")
+        }
+        .fixedSize()
+        .disabled(model.profiles.isEmpty)
+        .help(model.activeProfile.map { "Profile: \($0.name)" } ?? "No profile active")
+        .accessibilityLabel("Profile")
+        .accessibilityValue(model.activeProfile?.name ?? "None")
+    }
+
+    private var lockdownButton: some View {
+        Button { model.setLockdown(!model.lockdown, by: .user) } label: {
+            icon(model.lockdown ? "lock.fill" : "lock.open", color: model.lockdown ? Theme.denied : .secondary)
+        }
+        // Engaging lockdown always works; lifting it is a settings change the lock guards.
+        .disabled(model.isSettingsLocked && model.lockdown)
+        .help(model.lockdown ? "Lift lockdown: only Allow rules pass right now"
+                             : "Lockdown: cut every connection except Allow rules and the local network")
+        .accessibilityLabel(model.lockdown ? "Lift lockdown" : "Start lockdown")
+    }
+
+    private var settingsMenu: some View {
+        Menu {
+            Button("Settings…") { model.openSettingsWindow() }
+                .keyboardShortcut(",", modifiers: .command)
+            ReportProblemMenu(model: model)
+            Divider()
+            Button("Quit Egron") { model.quit() }
+                .keyboardShortcut("q", modifiers: .command)
+        } label: {
+            icon("gearshape")
+        }
+        .fixedSize()
+        .help("Settings, report a problem and quit")
+        .accessibilityLabel("Settings, report a problem and quit")
     }
 }

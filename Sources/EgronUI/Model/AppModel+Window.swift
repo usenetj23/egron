@@ -67,28 +67,14 @@ extension AppModel {
     }
 }
 
-/// The menu bar item: the mark, plus whatever `settings.menuBarDisplay` asks for.
-/// Deliberately reads no environment actions — `MenuBarExtra`'s label environment
+/// The menu bar item. Deliberately reads no environment actions: `MenuBarExtra`'s label environment
 /// has no `openWindow` key, and declaring one crashes the status item on update.
 public struct MenuBarLabel: View {
     private let model: AppModel
     public init(model: AppModel) { self.model = model }
 
     public var body: some View {
-        switch model.settings.menuBarDisplay {
-        // The mark, or the whole speed item: `MenuBarExtra` keeps one image of its label, so rates are drawn into it.
-        case .icon, .rates:
-            MenuBarIcon().environment(model)
-        case .blocked:
-            HStack(spacing: 4) {
-                MenuBarIcon().environment(model)
-                let blocked = model.deniedCount(last: 300)
-                Text("\(blocked)")
-                    .font(.system(size: 11))
-                    .monospacedDigit()
-                    .accessibilityLabel("\(blocked) connections blocked in the last 5 minutes")
-            }
-        }
+        MenuBarIcon().environment(model)
     }
 }
 

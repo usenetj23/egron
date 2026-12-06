@@ -3,16 +3,6 @@ import Foundation
 /// User preferences, persisted as one JSON value in the store.
 public struct AppSettings: Sendable, Codable, Hashable {
 
-    /// Menu bar rendering modes for the status item.
-    public enum MenuBarDisplay: String, Sendable, Codable, CaseIterable {
-        case icon, rates, blocked
-
-        public var title: String {
-            switch self {
-            case .icon: "Icon only"; case .rates: "Icon + traffic rates"; case .blocked: "Icon + blocked count"
-            }
-        }
-    }
     /// Where the ransomware canary files go, relative to the user's home folder.
     public enum CanaryLocation: String, Sendable, Codable, CaseIterable {
         case documentsAndDesktop, documents, desktop
@@ -36,10 +26,8 @@ public struct AppSettings: Sendable, Codable, Hashable {
     }
 
     public var showMenuBarIcon: Bool = true
-    /// What the menu bar item shows next to (or instead of) the mark. Mirrors the
-    /// Control Center options of dedicated firewalls: icon only, live rates, or a
-    /// block counter — all three at once would eat the menu bar.
-    public var menuBarDisplay: MenuBarDisplay = .icon
+    /// What the menu bar item shows besides, or instead of, the mark.
+    public var menuBarItem = MenuBarItemStyle()
     /// Keep the Dock icon even with no window open. It also shows while a window is open, or the menu bar icon is hidden.
     public var showDockIcon: Bool = false
     public var launchAtLogin: Bool = false
@@ -150,10 +138,8 @@ public struct AppSettings: Sendable, Codable, Hashable {
 
     public init() {}
 
-    private enum EarlierKeys: String, CodingKey { case showNetworkSpeed }
-
     private enum CodingKeys: String, CodingKey {
-        case showMenuBarIcon, menuBarDisplay, showDockIcon, launchAtLogin, showAlerts, playAlertSound, historyRetentionDays
+        case showMenuBarIcon, menuBarItem, showDockIcon, launchAtLogin, showAlerts, playAlertSound, historyRetentionDays
         case switchProfilesAutomatically, showLocations, defaultAlertScope, defaultAlertRemember, resolveHostNames
         case allowIncomingFromLocalNetwork, updateCityDatabaseMonthly, homeLocationSource, pinnedHomeLocation
         case updateCountryDatabaseMonthly
@@ -175,11 +161,8 @@ public struct AppSettings: Sendable, Codable, Hashable {
         self.init()
         let c = try decoder.container(keyedBy: CodingKeys.self)
         showMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon) ?? showMenuBarIcon
-        menuBarDisplay = try c.decodeIfPresent(MenuBarDisplay.self, forKey: .menuBarDisplay) ?? {
-            // The speed switch this setting replaces.
-            let earlier = try decoder.container(keyedBy: EarlierKeys.self)
-            return try earlier.decodeIfPresent(Bool.self, forKey: .showNetworkSpeed) == true ? .rates : menuBarDisplay
-        }()
+        menuBarItem = try c.decodeIfPresent(MenuBarItemStyle.self, forKey: .menuBarItem)
+            ?? MenuBarItemStyle(earlier: decoder.container(keyedBy: EarlierMenuBarKeys.self))
         showDockIcon = try c.decodeIfPresent(Bool.self, forKey: .showDockIcon) ?? showDockIcon
         launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? launchAtLogin
         showAlerts = try c.decodeIfPresent(Bool.self, forKey: .showAlerts) ?? showAlerts

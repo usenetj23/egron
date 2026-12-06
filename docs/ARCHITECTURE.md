@@ -27,7 +27,7 @@ Targets: `EgronCore` (no UI, nonisolated, all public types Sendable), `EgronUI` 
 | Blocklists | `Screens/Blocklists/` | `BlocklistsScreen()` |
 | Trackers | `Screens/Trackers/` | `TrackersScreen()` |
 | Settings (⌘, scene only; the sidebar button opens it) | `Screens/Settings/` | `SettingsScreen()`, a `TabView` of `GeneralSettings` `ProtectionSettings` `AlertsSettings` `LocationsSettings` `DataSettings` `ProSettings` |
-| Menu bar panel (fixed 344 x 684pt) | `MenuBar/MenuBarPanel.swift` | `MenuBarPanel()` (keep `MenuBarIcon` in that file) |
+| Menu bar panel (fixed 344 x 560pt) | `MenuBar/MenuBarPanel.swift` | `MenuBarPanel()` (keep `MenuBarIcon` in that file) |
 | Alert card (~520pt, panel is transparent) | `Alert/ConnectionAlertView.swift` | `ConnectionAlertView()` |
 | Rule editor sheet | `RuleEditor/RuleEditorSheet.swift` | `RuleEditorSheet(request: RuleEditorRequest)` |
 Every entry point is a zero-argument (except the editor) internal struct reading `@Environment(AppModel.self)`, with a `#Preview` using the empty `AppModel.preview`.
@@ -93,7 +93,11 @@ public protocol FilterBackend: Sendable {
 User-visible text (UI, model and Core strings, tooltips, accessibility labels) never contains an em dash, an en dash, a middle dot or a bullet. Use commas ("33 apps, 329 connections, last hour"), a colon ("Filter unavailable: reason"), parentheses, separate lines, or separate `Text` views. Number ranges use "to" or a plain hyphen ("8000-8100"). "Unknown", "Never" or an empty cell stand in for a missing value. Ellipses in button titles ("Import…") stay.
 
 ## Menu bar panel
-`MenuBarMetrics` (MenuBar/MenuBarPanel.swift) defines one width and one height, derived from per-section constants. Every section is always present and has a fixed-height frame: Recently Denied and Most Active Now have exactly 3 row slots (empty slots stay empty; with no items a one-line secondary message is centred in the same area), the profile row is always there (disabled when no profile exists), wrapping text reserves its lines (`lineLimit(n, reservesSpace: true)`), and the honest status ("Protection is off", monitoring only, unavailable) is the header's two-line status line, so it never adds a row. Rates use tabular digits in fixed-width columns. No `if` in the panel may add or remove height; `MenuBarLayoutTests` checks the size against status, mode and data.
+`MenuBarMetrics` (MenuBar/MenuBarPanel.swift) defines one width and one height, derived from per-section constants. Every section is always present and has a fixed-height frame: the activity list has exactly 5 row slots (empty slots stay empty; with no items a one-line secondary message is centred in the same area), the profile control is always there (disabled when no profile exists), and the honest status ("Protection is off", monitoring only, unavailable) is the two reserved lines under the operating mode, so it never adds a row. No `if` in the panel may add or remove height; `MenuBarLayoutTests` checks the size against status, mode and data.
+
+The activity list shows bytes per app over the last 5 minutes. `HeldApps` keeps its rows in place while the panel is open: values change, apps with new traffic only fill free rows, and the ranking is taken again when the panel's window next becomes key.
+
+`MenuBarExtra` keeps only one image of its label, so `MenuBarItemImage` draws every part of `AppSettings.menuBarItem` into one image with fixed column widths. With no part turned on the item is the template mark. `speedHistory` is recorded only while a graph is drawn.
 
 ## Theme and components (EgronUI)
 `Theme.allowed/denied/incoming/outgoing/accent/attention/cardBackground/hairline`, `Theme.color(for: GroupColor)`, `Theme.tileColor(hex)`, `Theme.Spacing.*`, `Theme.Radius.card (14)`; fonts `.egMono .egScreenTitle .egSectionTitle .egStat`; modifiers `.tabularNumbers()`, `.floatingGlass()` (Liquid Glass `glassEffect` on macOS 26, regular material before), `.glassButton(prominent:)` (glass button styles on macOS 26, bordered before; use it instead of `.buttonStyle(.glass)`), `.onWidthChange {}` (tables drop low-priority columns when narrow instead of clipping: see Monitor, Applications, Rules, Blocklists and the Map connections table). `Theme.Spacing.screen` (16) is the padding around screen content; `Theme.Radius.card` 14, `.panel` 16 (menu bar), `.small` 8.
