@@ -325,3 +325,112 @@ public struct ThreatIntelSchedule: Sendable {
         pausedUntil = pausedUntil.filter { now < $0.value }
     }
 }
+
+// MARK: - VirusTotal by hand
+
+/// What VirusTotal says about one address, domain or URL, asked for by the person with a click.
+public struct VirusTotalReport: Sendable, Hashable {
+    public enum Target: Sendable, Hashable {
+        case address(String), domain(String), url(String)
+
+        public var text: String {
+            switch self { case .address(let t), .domain(let t), .url(let t): t }
+        }
+        public var kind: String {
+            switch self { case .address: "Address"; case .domain: "Domain"; case .url: "URL" }
+        }
+
+        /// What the text names, or nil when it is none of the three. An address that is local never qualifies.
+        public static func detect(_ input: String) -> Target? {
+            let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !text.isEmpty, text.utf8.count <= 2048, !text.contains(where: \.isWhitespace) else { return nil }
+            if IPAddress(text) != nil { return ThreatIntelFetcher.isShareable(text) ? .address(text) : nil }
+            if text.contains("://") {
+                guard let url = URL(string: text), let scheme = url.scheme?.lowercased(), ["http", "https", "ftp"].contains(scheme),
+                      url.host?.isEmpty == false else { return nil }
+                return .url(text)
+            }
+            let host = DomainName.normalize(text)
+            guard host.contains("."), DomainName.isValid(host), !host.allSatisfy({ $0.isNumber || $0 == "." }) else { return nil }
+            return .domain(host)
+        }
+
+        /// The path under /api/v3. A URL is named by its base64 text without padding, as the documentation says.
+        var path: String {
+            switch self {
+            case .address(let ip): "ip_addresses/\(ip)"
+            case .domain(let name): "domains/\(name)"
+            case .url(let text):
+                "urls/" + Data(text.utf8).base64EncodedString().replacingOccurrences(of: "+", with: "-")
+                    .replacingOccurrences(of: "/", with: "_").replacingOccurrences(of: "=", with: "")
+            }
+        }
+
+        /// The same object on the VirusTotal site.
+        public var pageURL: URL? {
+            switch self {
+            case .address(let ip): URL(string: "https://www.virustotal.com/gui/ip-address/\(ip)")
+            case .domain(let name): URL(string: "https://www.virustotal.com/gui/domain/\(name)")
+            case .url(let text):
+                text.addingPercentEncoding(withAllowedCharacters: .alphanumerics).flatMap { URL(string: "https://www.virustotal.com/gui/search/\($0)") }
+            }
+        }
+    }
+
+    public var target: Target
+    /// False when VirusTotal has no record of it (HTTP 404), which says nothing about whether it is safe.
+    public var found: Bool
+    public var malicious = 0
+    public var suspicious = 0
+    public var harmless = 0
+    public var undetected = 0
+    public var reputation: Int?
+    public var categories: [String] = []
+    public var lastAnalysis: Date?
+
+    public var status: ThreatIntelVerdict.Status {
+        malicious >= 3 ? .malicious : (malicious >= 1 || suspicious >= 2) ? .suspicious : .clean
+    }
+}
+
+public struct VirusTotalFailure: Error, LocalizedError, Sendable {
+    public let message: String
+    public init(message: String) { self.message = message }
+    public var errorDescription: String? { message }
+}
+
+extension ThreatIntelFetcher {
+    /// Reads `/api/v3/ip_addresses`, `/domains` or `/urls`. Only what the person chose to check is sent, with their key.
+    public func virusTotal(_ target: VirusTotalReport.Target, apiKey: String) async throws -> VirusTotalReport {
+        guard !apiKey.isEmpty else { throw VirusTotalFailure(message: "No API key configured") }
+        guard let url = URL(string: "https://www.virustotal.com/api/v3/" + target.path) else {
+            throw VirusTotalFailure(message: "Not something VirusTotal can look up")
+        }
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        request.setValue(apiKey, forHTTPHeaderField: "x-apikey")
+        request.setValue("application/json", forHTTPHeaderField: "Accept")
+        do {
+            let (data, response) = try await session.data(for: request)
+            if (response as? HTTPURLResponse)?.statusCode == 404 { return VirusTotalReport(target: target, found: false) }
+            try Self.ok(response, data: data)
+            guard let report = Self.virusTotalReport(data, target: target) else { throw Self.unreadable() }
+            return report
+        } catch let error as ProviderError {
+            throw VirusTotalFailure(message: error.message)
+        }
+    }
+
+    static func virusTotalReport(_ data: Data, target: VirusTotalReport.Target) -> VirusTotalReport? {
+        guard data.count <= 2_000_000,
+              let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any],
+              let attributes = (root["data"] as? [String: Any])?["attributes"] as? [String: Any],
+              let stats = attributes["last_analysis_stats"] as? [String: Any] else { return nil }
+        var report = VirusTotalReport(target: target, found: true)
+        report.malicious = intValue(stats["malicious"]); report.suspicious = intValue(stats["suspicious"])
+        report.harmless = intValue(stats["harmless"]); report.undetected = intValue(stats["undetected"])
+        if let reputation = attributes["reputation"] as? Int { report.reputation = reputation }
+        if let categories = attributes["categories"] as? [String: String] { report.categories = Array(Set(categories.values)).sorted() }
+        if let seconds = attributes["last_analysis_date"] as? Int { report.lastAnalysis = Date(timeIntervalSince1970: TimeInterval(seconds)) }
+        return report
+    }
+}

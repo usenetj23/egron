@@ -51,13 +51,13 @@ extension AppModel {
         threatIntelCache.used(.abuseipdb, apiKey: settings.threatIntelAPIKey, now: clock())
     }
 
-    private func canSendThreatIntelCheck(now: Date) -> Bool {
+    func canSendThreatIntelCheck(now: Date) -> Bool {
         let provider = settings.threatIntelProvider
         return threatIntelCache.canSend(provider, apiKey: settings.threatIntelAPIKey,
                                         dailyLimit: provider == .abuseipdb ? settings.abuseIPDBDailyLimit : nil, now: now)
     }
 
-    private func persistThreatIntelCache() {
+    func persistThreatIntelCache() {
         guard let data = try? JSONEncoder().encode(threatIntelCache) else { return }
         persist(.setting(StoreKey.threatIntelCache, String(decoding: data, as: UTF8.self)))
     }

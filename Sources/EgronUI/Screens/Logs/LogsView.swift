@@ -288,9 +288,14 @@ private struct LogCellMenu: ViewModifier {
     let entry: LogEntry
     let field: LogField?
     @Binding var query: LogQuery
+    @State private var virusTotalTarget: String?
 
     func body(content: Content) -> some View {
-        content.contextMenu {
+        content
+        .sheet(item: Binding(get: { virusTotalTarget.map(VirusTotalRequest.init) }, set: { virusTotalTarget = $0?.text })) {
+            VirusTotalSheet(initial: $0.text)
+        }
+        .contextMenu {
             if let field {
                 let value = entry.value(of: field)
                 let shown = entry.displayValue(of: field)
@@ -309,6 +314,9 @@ private struct LogCellMenu: ViewModifier {
                 Divider()
                 Button("Block This Destination") { model.blockHost(entry.host) }
                 Button("Show in Network Monitor") { model.navigate(to: .networkMonitor, search: entry.host) }
+                if model.virusTotalReady {
+                    Button("Check at VirusTotal…") { virusTotalTarget = field == .host ? entry.host : entry.ip }
+                }
             }
         }
     }

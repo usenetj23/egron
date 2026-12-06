@@ -103,3 +103,47 @@ struct PortIntelTests {
         #expect(SANSPorts.url(for: 443)?.absoluteString == "https://isc.sans.edu/api/port/443?json")
     }
 }
+
+struct VirusTotalLookupTests {
+    typealias Target = VirusTotalReport.Target
+
+    @Test func tellsAddressDomainAndUrlApart() {
+        #expect(Target.detect("  203.0.113.9 ") == .address("203.0.113.9"))
+        #expect(Target.detect("Example.COM") == .domain("example.com"))
+        #expect(Target.detect("https://example.com/a?b=1") == .url("https://example.com/a?b=1"))
+    }
+
+    @Test func refusesWhatMustNotLeaveTheMac() {
+        #expect(Target.detect("192.168.1.5") == nil, "a local address is never sent")
+        #expect(Target.detect("127.0.0.1") == nil)
+        #expect(Target.detect("file:///etc/hosts") == nil)
+        #expect(Target.detect("localhost") == nil)
+        #expect(Target.detect("two words.com") == nil)
+        #expect(Target.detect("") == nil)
+        #expect(Target.detect("12.34") == nil)
+    }
+
+    @Test func aUrlIsNamedByUnpaddedUrlSafeBase64() {
+        #expect(Target.url("http://www.somedomain.com/this/is/my/url").path == "urls/aHR0cDovL3d3dy5zb21lZG9tYWluLmNvbS90aGlzL2lzL215L3VybA")
+        #expect(Target.domain("example.com").path == "domains/example.com")
+        #expect(Target.address("203.0.113.9").path == "ip_addresses/203.0.113.9")
+        #expect(!Target.url("https://a.example/??>>").path.contains("="))
+    }
+
+    @Test func readsTheAnalysisOfADomain() throws {
+        let json = Data(#"{"data":{"attributes":{"last_analysis_stats":{"malicious":4,"suspicious":1,"harmless":60,"undetected":20,"timeout":0},"reputation":-12,"categories":{"Forcepoint":"phishing","Sophos":"phishing","BitDefender":"malware"},"last_analysis_date":1796500000}}}"#.utf8)
+        let report = try #require(ThreatIntelFetcher.virusTotalReport(json, target: .domain("bad.example")))
+        #expect(report.malicious == 4 && report.suspicious == 1 && report.harmless == 60)
+        #expect(report.reputation == -12)
+        #expect(report.categories == ["malware", "phishing"])
+        #expect(report.status == .malicious)
+        #expect(report.lastAnalysis == Date(timeIntervalSince1970: 1_796_500_000))
+    }
+
+    @Test func aCleanAnswerAndAnUnreadableOne() {
+        let clean = Data(#"{"data":{"attributes":{"last_analysis_stats":{"malicious":0,"suspicious":0,"harmless":70,"undetected":10}}}}"#.utf8)
+        #expect(ThreatIntelFetcher.virusTotalReport(clean, target: .domain("ok.example"))?.status == .clean)
+        #expect(ThreatIntelFetcher.virusTotalReport(Data("{}".utf8), target: .domain("x.example")) == nil)
+        #expect(ThreatIntelFetcher.virusTotalReport(Data("nonsense".utf8), target: .domain("x.example")) == nil)
+    }
+}

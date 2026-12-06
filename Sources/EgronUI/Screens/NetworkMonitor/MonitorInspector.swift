@@ -26,6 +26,7 @@ private struct ConnectionInspector: View {
     @Environment(AppModel.self) private var model
     let vm: MonitorViewModel
     let connection: Connection
+    @State private var virusTotalTarget: String?
 
     var body: some View {
         let c = connection
@@ -61,6 +62,13 @@ private struct ConnectionInspector: View {
             }
             .tabularNumbers()
             if model.settings.lookUpPorts { portIntelSection(c.servicePort) }
+            if model.virusTotalReady {
+                Section("VirusTotal") {
+                    Button("Check \(c.endpoint.host == nil ? "Address" : "Host")…", systemImage: "shield.lefthalf.filled") {
+                        virusTotalTarget = c.endpoint.host ?? c.endpoint.ip
+                    }
+                }
+            }
             TrafficSection(received: c.bytesReceived, sent: c.bytesSent)
             if model.aiConfigured || model.aiExplanation(for: c.id) != nil || model.aiBusy(for: c.id) {
                 aiCard(c)
@@ -68,6 +76,9 @@ private struct ConnectionInspector: View {
             ProcessSection(app: c.app, pid: c.pid)
         }
         .formStyle(.grouped)
+        .sheet(item: Binding(get: { virusTotalTarget.map(VirusTotalRequest.init) }, set: { virusTotalTarget = $0?.text })) {
+            VirusTotalSheet(initial: $0.text)
+        }
     }
 
     private func header(_ c: Connection) -> some View {
@@ -311,4 +322,10 @@ private struct ProcessSection: View {
             }
         }
     }
+}
+
+/// A thing to check, so a sheet can be presented for it.
+struct VirusTotalRequest: Identifiable {
+    let text: String
+    var id: String { text }
 }
