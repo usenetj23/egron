@@ -193,6 +193,11 @@ public final class AppModel {
     /// Apps whose current deviation episode already raised an alert, so a
     /// sustained deviation alerts once, not once per minute.
     @ObservationIgnored var volumeDeviationAlerted: Set<String> = []
+    /// False-positive marks: a (kind, entity) pair marked
+    /// `suppressAfter` times stops surfacing until unmarked in Settings.
+    var alertFeedback = AlertFeedbackLedger()
+    /// Alert-fatigue snapshot for the current feed, recomputed with it.
+    @ObservationIgnored var alertFatigue = AlertFatigue()
     /// User-defined alert rules (Wiretap's customrules + Sigma imports). First match wins.
     public var customRules = CustomAlertRuleSet()
     /// Neighbouring devices from the system ARP/NDP tables (Wiretap's LAN map), refreshed by housekeeping.

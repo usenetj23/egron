@@ -20,6 +20,7 @@ struct AlertsSettings: View {
             }
             notificationSection
             webhookSection
+            AlertFeedbackSection()
         }
         .formStyle(.grouped)
     }

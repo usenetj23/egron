@@ -11,7 +11,7 @@ struct AlertsScreen: View {
     var body: some View {
         content
             .navigationTitle("Alerts")
-            .navigationSubtitle("Findings from the last 24 hours")
+            .navigationSubtitle(fatigueSubtitle)
             .toolbar { toolbar }
     }
 
@@ -19,6 +19,16 @@ struct AlertsScreen: View {
         let all = model.securityAlerts
         guard let severityFilter else { return all }
         return all.filter { $0.severity == severityFilter.severity }
+    }
+
+    /// Fatigue glance in the subtitle: how loud the feed has been, and which
+    /// detector dominates — the prompt to mark recurring false positives.
+    private var fatigueSubtitle: String {
+        let fatigue = model.alertFatigue
+        guard fatigue.total > 0 else { return "Findings from the last 24 hours" }
+        var text = "Findings from the last 24 hours, median \(Int(fatigue.medianPerHour.rounded()))/h, p90 \(Int(fatigue.p90PerHour.rounded()))/h"
+        if let loudest = fatigue.fatiguedKinds.first { text += ", loudest: \(loudest.title)" }
+        return text
     }
 
     @ViewBuilder private var content: some View {
@@ -161,6 +171,17 @@ private struct SecurityAlertRow: View {
                     Button("Ignore this host") { model.ignoreSecurityAlert(alert) }
                         .disabled(alert.entity.hasPrefix("app:") || alert.kind == .killchain)
                     Button("Ignore “\(alert.kind.title)” everywhere") { model.ignoreSecurityAlert(alert, byKind: true) }
+                    Divider()
+                    let marks = model.alertFeedback.count(kind: alert.kind, entity: alert.entity)
+                    if marks < AlertFeedbackLedger.suppressAfter {
+                        Button(marks == 0 ? "This is normal for me"
+                                          : "This is normal for me (\(marks) of \(AlertFeedbackLedger.suppressAfter))") {
+                            model.markSecurityAlertSafe(alert)
+                        }
+                    }
+                    if marks > 0 {
+                        Button("Remove false-positive mark (\(marks))") { model.unmarkSecurityAlert(kind: alert.kind.rawValue, entity: alert.entity) }
+                    }
                 } label: {
                     Image(systemName: "bell.slash").controlSize(.small)
                 }

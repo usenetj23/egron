@@ -126,6 +126,10 @@ extension AppModel {
                 volumeBaselines = state.baselines
                 baselineLastBucket = state.lastBucket
             }
+            if let raw = try await store.setting(StoreKey.alertFeedback),
+               let ledger = try? JSONDecoder().decode(AlertFeedbackLedger.self, from: Data(raw.utf8)) {
+                alertFeedback = ledger
+            }
             if let raw = try await store.setting(StoreKey.customAlertRules) {
                 let (rules, _) = CustomAlertRuleJSON.importRules(raw)
                 customRules = CustomAlertRuleSet(rules)
@@ -507,6 +511,10 @@ extension AppModel {
         extendTrackerBlocks()
         checkThreatIntelligence(now: now)
         pollTripwires(now: now)
+        // False-positive marks expire, so an old mark can never suppress today's finding.
+        if alertFeedback.prune(before: now.addingTimeInterval(-AlertFeedbackLedger.markLifetime)) > 0 {
+            persistAlertFeedback()
+        }
         refreshSecurityIntelligence(now: now)
         refreshLANDevices(now: now)
         lanBonjour.advance()   // rotate the browse window (~35 types, 16 at a time)

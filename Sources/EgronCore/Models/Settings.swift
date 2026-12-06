@@ -146,7 +146,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
              attackPatternAutoBlockEnabled, attackPatternAutoBlockTTLMinutes, autoLockdownOnCritical,
              webhookURL, webhookTelegramChatID
         case tripwireCanariesEnabled, tripwireCanaryLocation, honeyPortEnabled, spoofDetectionEnabled
-        case volumeBaselineEnabled
+        case alertsIgnoredKinds, alertsIgnoredHosts, volumeBaselineEnabled
     }
 
     /// Tolerant decoding: keys added in later versions fall back to their defaults.
@@ -203,6 +203,8 @@ public struct AppSettings: Sendable, Codable, Hashable {
         tripwireCanaryLocation = (try? c.decodeIfPresent(CanaryLocation.self, forKey: .tripwireCanaryLocation)) ?? tripwireCanaryLocation
         honeyPortEnabled = try c.decodeIfPresent(Bool.self, forKey: .honeyPortEnabled) ?? honeyPortEnabled
         spoofDetectionEnabled = try c.decodeIfPresent(Bool.self, forKey: .spoofDetectionEnabled) ?? spoofDetectionEnabled
+        alertsIgnoredKinds = try c.decodeIfPresent([String].self, forKey: .alertsIgnoredKinds) ?? alertsIgnoredKinds
+        alertsIgnoredHosts = try c.decodeIfPresent([String].self, forKey: .alertsIgnoredHosts) ?? alertsIgnoredHosts
         volumeBaselineEnabled = try c.decodeIfPresent(Bool.self, forKey: .volumeBaselineEnabled) ?? volumeBaselineEnabled
     }
 }

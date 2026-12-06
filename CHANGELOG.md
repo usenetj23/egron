@@ -6,6 +6,8 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **False positives.** An alert can be marked as a false positive. After three marks the same detector stops
+  alerting about that host or app, marks expire after 30 days, and Settings shows which detectors are the loudest.
 - **Volume deviation.** Egron learns each app's own per-minute data volume and reports a minute far above it,
   which catches backup storms and bulk uploads that a fixed threshold misses. On by default, with a switch in
   Settings. The baseline stays on this Mac.

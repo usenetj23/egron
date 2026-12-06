@@ -65,8 +65,10 @@ extension AppModel {
         // same old evidence does not install it again.
         let blockCutoff = now.addingTimeInterval(-policy.ttlSeconds)
         let fresh = Set(patternEngine.confirmedPatterns.filter { $0.lastSeen >= blockCutoff }.map(\.id))
+        // A pair the user marked as normal often enough is suppressed everywhere, blocks included.
         installAutoBlocks(for: patternEngine.autoBlockCandidates(now: now).filter {
             fresh.contains("\($0.patternKind.rawValue)|\($0.entity)")
+                && !alertFeedback.isSuppressed(kind: Self.alertKind(for: $0.patternKind), entity: $0.entity)
         })
         return alerts
     }

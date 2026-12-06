@@ -115,10 +115,14 @@ extension AppModel {
         if let cleared = settings.alertsClearedAt {
             result.removeAll { $0.occurredAt <= cleared }
         }
+        // False-positive feedback: pairs marked suppressAfter times stop surfacing,
+        // notifying, and counting toward auto-lockdown until they are unmarked in Settings.
+        result.removeAll { alertFeedback.isSuppressed(kind: $0.kind, entity: $0.entity) }
         result = SecurityAlert.uniqued(result)
         result.sort { ($0.severity, $0.occurredAt, $0.id) > ($1.severity, $1.occurredAt, $1.id) }
         actOnNewCriticals(result, now: now)
         securityAlerts = result
+        alertFatigue = AlertFatigue.analyze(alerts: securityAlerts, now: now)
         securityAudit = AuditEngine.evaluate(alerts: securityAlerts, connections: window,
                                              activeRules: rules.filter(\.isEnabled).count, now: now)
         privacyScore = PrivacyScoreEngine.evaluate(connections: window, alerts: securityAlerts,
@@ -302,6 +306,35 @@ extension AppModel {
     public func clearAlerts(now: Date = Date()) {
         updateSettings { s in s.alertsClearedAt = now }
         refreshSecurityIntelligence()
+    }
+
+    // MARK: - False-positive feedback
+
+    /// Record a "this is normal for me" mark. The `suppressAfter`-th mark for
+    /// the same (kind, entity) pair stops the finding from surfacing — and
+    /// from notifying — until it is unmarked in Settings.
+    public func markSecurityAlertSafe(_ alert: SecurityAlert, now: Date = Date()) {
+        alertFeedback.mark(alert, at: now)
+        persistAlertFeedback()
+        refreshSecurityIntelligence()
+    }
+
+    public func unmarkSecurityAlert(kind: String, entity: String) {
+        alertFeedback.unmark(kind: kind, entity: entity)
+        persistAlertFeedback()
+        refreshSecurityIntelligence()
+    }
+
+    public func clearAllAlertMarks() {
+        alertFeedback = AlertFeedbackLedger()
+        persistAlertFeedback()
+        refreshSecurityIntelligence()
+    }
+
+    func persistAlertFeedback() {
+        if let json = try? JSONEncoder().encode(alertFeedback) {
+            persist(.setting(StoreKey.alertFeedback, String(decoding: json, as: UTF8.self)))
+        }
     }
 
     // MARK: - Custom alert rules
