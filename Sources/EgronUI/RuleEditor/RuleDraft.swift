@@ -6,7 +6,7 @@ import EgronCore
 struct RuleDraft {
     enum AppKind: Hashable { case any, app, group, appleServices }
     enum ServerKind: Hashable { case any, domain, host, address, group }
-    enum PortKind: Hashable { case any, single, range }
+    enum PortKind: Hashable { case any, single, range, group }
     enum InterfaceKind: Hashable { case any, kind, named }
     enum GeoKind: Hashable { case any, countries, except }
     enum LifetimeChoice: Hashable {
@@ -30,6 +30,7 @@ struct RuleDraft {
     var hostGroupID: UUID?
     var extras = RuleExtras()
     var portKind: PortKind
+    var portGroupID: UUID?
     var portText: String
     var portEndText: String
     var transport: TransportMatcher
@@ -75,6 +76,7 @@ struct RuleDraft {
         case .any: portKind = .any; portText = ""; portEndText = ""
         case .single(let p): portKind = .single; portText = String(p); portEndText = ""
         case .range(let a, let b): portKind = .range; portText = String(a); portEndText = String(b)
+        case .group(let id): portKind = .group; portText = ""; portEndText = ""; portGroupID = id
         }
         transport = c.transport
         switch c.interface {
@@ -191,6 +193,8 @@ struct RuleDraft {
         case .range:
             if let a = Self.parsePort(portText), let b = Self.parsePort(portEndText) { port = .range(a, b) }
             else { errors.append("Enter both ends of the port range, each from 1 to 65535."); port = .any }
+        case .group:
+            if let id = portGroupID { port = .group(id) } else { errors.append("Choose a port group."); port = .any }
         }
 
         let interface: InterfaceMatcher

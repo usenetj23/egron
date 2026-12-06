@@ -66,6 +66,7 @@ struct SidebarView: View {
                     applicationsSubList
                 }
                 row(.hostGroups, badge: model.hostGroups.count)
+                row(.portGroups, badge: model.portGroups.count)
             }
         }
         .listStyle(.sidebar)

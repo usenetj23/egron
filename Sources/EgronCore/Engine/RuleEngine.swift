@@ -52,21 +52,23 @@ public struct RuleEngine: Sendable {
         /// Nil decides by precedence, whatever the order.
         public var order: [UUID]?
         public var hostGroups: [HostGroup]
+        public var portGroups: [PortGroup]
 
         public init(rules: [Rule] = [], groups: [RuleGroup] = [], blocklists: [Blocklist] = [], appGroups: [AppGroup] = [],
                     profile: Profile? = nil, mode: OperatingMode = .alert, filterEnabled: Bool = true,
                     allowIncomingFromLocalNetwork: Bool = true, pause: FilterPause? = nil, lockdown: Bool = false,
-                    monitorOnly: Bool = false, order: [UUID]? = nil, hostGroups: [HostGroup] = []) {
+                    monitorOnly: Bool = false, order: [UUID]? = nil, hostGroups: [HostGroup] = [], portGroups: [PortGroup] = []) {
             self.rules = rules; self.groups = groups; self.blocklists = blocklists; self.appGroups = appGroups
             self.profile = profile; self.mode = mode; self.filterEnabled = filterEnabled
             self.allowIncomingFromLocalNetwork = allowIncomingFromLocalNetwork; self.pause = pause; self.lockdown = lockdown
             self.monitorOnly = monitorOnly
             self.order = order
             self.hostGroups = hostGroups
+            self.portGroups = portGroups
         }
 
         private enum CodingKeys: String, CodingKey {
-            case rules, groups, blocklists, appGroups, profile, mode, filterEnabled, allowIncomingFromLocalNetwork, pause, lockdown, monitorOnly, order, hostGroups
+            case rules, groups, blocklists, appGroups, profile, mode, filterEnabled, allowIncomingFromLocalNetwork, pause, lockdown, monitorOnly, order, hostGroups, portGroups
         }
 
         /// Tolerant decoding: a configuration saved by an older version allows the local network and is not locked down.
@@ -81,7 +83,29 @@ public struct RuleEngine: Sendable {
                       lockdown: try c.decodeIfPresent(Bool.self, forKey: .lockdown) ?? false,
                       monitorOnly: try c.decodeIfPresent(Bool.self, forKey: .monitorOnly) ?? false,
                       order: try c.decodeIfPresent([UUID].self, forKey: .order),
-                      hostGroups: try c.decodeIfPresent([HostGroup].self, forKey: .hostGroups) ?? [])
+                      hostGroups: try c.decodeIfPresent([HostGroup].self, forKey: .hostGroups) ?? [],
+                      portGroups: try c.decodeIfPresent([PortGroup].self, forKey: .portGroups) ?? [])
+        }
+    }
+
+    /// Each rule whose port is a group becomes one rule per entry, with the same id. An entry for another protocol than
+    /// the rule's own is left out, and a group that no longer exists leaves the rule matching nothing.
+    static func expandingPortGroups(_ rules: [Rule], groups: [PortGroup]) -> [Rule] {
+        guard rules.contains(where: { if case .group = $0.condition.port { true } else { false } }) else { return rules }
+        let items = Dictionary(groups.map { ($0.id, $0.items) }, uniquingKeysWith: { first, _ in first })
+        return rules.flatMap { rule -> [Rule] in
+            guard case .group(let id) = rule.condition.port else { return [rule] }
+            return (items[id] ?? []).compactMap { item in
+                var copy = rule
+                switch (rule.condition.transport, item.transport) {
+                case (.any, let t): copy.condition.transport = t
+                case (let own, .any): copy.condition.transport = own
+                case (let own, let t) where own == t: break
+                default: return nil
+                }
+                copy.condition.port = item.matcher
+                return copy
+            }
         }
     }
 
@@ -105,6 +129,9 @@ public struct RuleEngine: Sendable {
     ///   so a rule change does not rebuild an index of hundreds of thousands of entries.
     public init(_ configuration: Configuration, reusing previous: RuleEngine? = nil,
                 countryLookup: (@Sendable (String) -> String?)? = nil) {
+        // A rule for a port group is read as one rule per entry, so the matching itself never meets a group.
+        var configuration = configuration
+        configuration.rules = Self.expandingPortGroups(configuration.rules, groups: configuration.portGroups)
         self.configuration = configuration
         self.countryLookup = countryLookup
         let profile = configuration.profile

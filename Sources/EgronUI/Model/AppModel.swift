@@ -21,6 +21,7 @@ public final class AppModel {
     public internal(set) var appGroups: [AppGroup] = [] { didSet { analysisRevision &+= 1 } }
     /// Named server lists (`AppModel+HostGroups.swift`).
     public internal(set) var hostGroups: [HostGroup] = [] { didSet { analysisRevision &+= 1 } }
+    public internal(set) var portGroups: [PortGroup] = [] { didSet { analysisRevision &+= 1 } }
     /// Sections of the All Rules list (`AppModel+Separators.swift`). A switched off one takes its rules out of force.
     public internal(set) var ruleSeparators: [RuleSeparator] = [] {
         didSet {
@@ -532,7 +533,7 @@ extension AppModel {
         RuleEngine.Configuration(rules: enforcedRules, groups: groups, blocklists: enforcedBlocklists, appGroups: appGroups,
                                  profile: activeProfile, mode: mode, filterEnabled: filterEnabled,
                                  allowIncomingFromLocalNetwork: settings.allowIncomingFromLocalNetwork, pause: pause,
-                                 lockdown: lockdown, monitorOnly: monitorOnly, order: evaluationOrder, hostGroups: hostGroups)
+                                 lockdown: lockdown, monitorOnly: monitorOnly, order: evaluationOrder, hostGroups: hostGroups, portGroups: portGroups)
     }
 
     public func evaluate(_ flow: FlowDescriptor, now: Date = Date()) -> Verdict? {

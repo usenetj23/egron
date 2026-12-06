@@ -97,8 +97,15 @@ extension AppModel {
 
     /// The core knows no host group names, so its stand-in is filled in here.
     private func naming(_ rule: Rule, _ text: String) -> String {
-        guard case .group = rule.condition.server else { return text }
-        return text.replacingOccurrences(of: ServerMatcher.group(UUID()).phrase, with: serverText(rule.condition.server))
+        var text = text
+        if case .group = rule.condition.server {
+            text = text.replacingOccurrences(of: ServerMatcher.group(UUID()).phrase, with: serverText(rule.condition.server))
+        }
+        if case .group(let id) = rule.condition.port {
+            let name = portGroups.first { $0.id == id }.map { "port group “\($0.name)”" } ?? "a missing port group"
+            text = text.replacingOccurrences(of: "a port group", with: name)
+        }
+        return text
     }
 
     /// Cached per rules revision and for at most 30 seconds, since expiry depends on the clock.

@@ -147,6 +147,8 @@ extension AppModel {
                let separators = try? JSONDecoder().decode([RuleSeparator].self, from: Data(raw.utf8)) { ruleSeparators = separators }
             if let raw = try await store.setting(StoreKey.hostGroups),
                let groups = try? JSONDecoder().decode([HostGroup].self, from: Data(raw.utf8)) { hostGroups = groups }
+            if let raw = try await store.setting(StoreKey.portGroups),
+               let groups = try? JSONDecoder().decode([PortGroup].self, from: Data(raw.utf8)) { portGroups = groups }
             if let raw = try await store.setting(StoreKey.separatorPlaces),
                let places = try? JSONDecoder().decode([UUID: UUID].self, from: Data(raw.utf8)) { separatorPlaces = places }
             if let raw = try await store.setting(StoreKey.evaluationOrder),

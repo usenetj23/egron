@@ -808,7 +808,7 @@ extension AppModel {
         let names = order.map { order in
             Dictionary(uniqueKeysWithValues: blocklists.filter { order.contains($0.id) }.map { ($0.id.uuidString, $0.name) })
         }
-        return try RulesArchive(groups: groups, rules: exportable, appGroups: appGroups, hostGroups: hostGroups,
+        return try RulesArchive(groups: groups, rules: exportable, appGroups: appGroups, hostGroups: hostGroups, portGroups: portGroups,
                                 separators: archivedSeparators(rules: ids), order: order, listNames: names).encoded()
     }
 
@@ -826,6 +826,8 @@ extension AppModel {
             appGroups = archive.appGroups
             hostGroups = archive.hostGroups ?? []
             persistHostGroups()
+            portGroups = archive.portGroups ?? []
+            persistPortGroups()
             // Every profile, not only the active one: a profile left naming only the replaced groups would apply no
             // rule at all once it becomes active. A group kept by id keeps each profile's choice; new groups are on.
             let importedIDs = Set(groups.map(\.id))
@@ -861,6 +863,11 @@ extension AppModel {
             if !added.isEmpty {
                 hostGroups += added
                 persistHostGroups()
+            }
+            let addedPorts = (archive.portGroups ?? []).filter { g in !portGroups.contains { $0.id == g.id } }
+            if !addedPorts.isEmpty {
+                portGroups += addedPorts
+                persistPortGroups()
             }
             for var r in importedRules {
                 r.sortOrder = (rules.filter { $0.groupID == r.groupID }.map(\.sortOrder).max() ?? -1) + 1

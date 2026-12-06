@@ -130,7 +130,7 @@ extension AppModel {
             let g = byID[r.groupID]
             return RuleRow(rule: r, groupName: g?.name ?? "No group", groupColor: g?.color ?? .gray, groupIsEnabled: g?.isEnabled ?? false,
                            appName: r.isNamedForAnyApp ? r.name : RuleText.appName(r.condition.app, appGroups: appGroups),
-                           serverText: serverText(r.condition.server), portText: RuleText.port(r.condition),
+                           serverText: serverText(r.condition.server), portText: portText(r.condition),
                            lifetimeText: r.lifetime.title, suggestion: suggestions[r.id],
                            traffic: traffic[r.id], isSuspended: ruleSeparators.holder(for: r)?.isActive == false)
         }

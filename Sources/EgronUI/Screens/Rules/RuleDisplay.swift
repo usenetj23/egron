@@ -153,6 +153,8 @@ enum RuleSentence {
         case (.single(let p), let t): s += " on port \(p) (\(t.title))"
         case (.range(let a, let b), .any): s += " on ports \(a) to \(b)"
         case (.range(let a, let b), let t): s += " on ports \(a) to \(b) (\(t.title))"
+        case (.group, .any): s += " on a port group"
+        case (.group, let t): s += " on a port group (\(t.title))"
         }
         if c.interface != .any { s += " via \(c.interface.displayTitle)" }
         return s + ", " + (lifetimePhrase ?? lifetime(rule.lifetime, app: c.app)) + "."

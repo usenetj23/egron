@@ -83,6 +83,17 @@ public enum PortServices {
 
     public static func name(for port: UInt16) -> String? { names[port] }
 
+    /// Every port of a service name ("dhcp" is 67 and 68), in order. Empty when the catalog has no such name.
+    public static func ports(named name: String) -> [UInt16] {
+        let wanted = name.lowercased()
+        return names.filter { $0.value == wanted }.keys.sorted()
+    }
+
+    /// Every named service with its ports, by name.
+    public static var catalog: [(name: String, ports: [UInt16])] {
+        Dictionary(grouping: names, by: \.value).map { (name: $0.key, ports: $0.value.map(\.key).sorted()) }.sorted { $0.name < $1.name }
+    }
+
     /// "443 (https)" for a port alone.
     public static func display(_ port: UInt16) -> String { name(for: port).map { "\(port) (\($0))" } ?? "\(port)" }
 

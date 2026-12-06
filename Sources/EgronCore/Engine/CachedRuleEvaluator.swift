@@ -15,7 +15,7 @@ extension RuleEngine.Configuration {
         }
         h.combine(groups); h.combine(appGroups); h.combine(profile); h.combine(mode); h.combine(filterEnabled)
         h.combine(allowIncomingFromLocalNetwork); h.combine(pause); h.combine(lockdown); h.combine(monitorOnly)
-        h.combine(order); h.combine(hostGroups)
+        h.combine(order); h.combine(hostGroups); h.combine(portGroups)
         for list in blocklists {
             h.combine(list.id); h.combine(list.name); h.combine(list.isEnabled); h.combine(list.entries.count); h.combine(list.updatedAt)
             h.combine(list.scope)

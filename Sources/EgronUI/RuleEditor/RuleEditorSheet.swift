@@ -224,6 +224,7 @@ struct RuleEditorSheet: View {
                 Text("Any").tag(RuleDraft.PortKind.any)
                 Text("One Port").tag(RuleDraft.PortKind.single)
                 Text("Range").tag(RuleDraft.PortKind.range)
+                Text("Group").tag(RuleDraft.PortKind.group)
             }
             .pickerStyle(.segmented)
             
@@ -244,6 +245,11 @@ struct RuleEditorSheet: View {
                             .multilineTextAlignment(.trailing).frame(width: 80).tabularNumbers()
                     }
                     
+                }
+            case .group:
+                Picker("Port group", selection: $draft.portGroupID) {
+                    Text("None").tag(UUID?.none)
+                    ForEach(model.portGroups) { Text($0.name).tag(Optional($0.id)) }
                 }
             }
 

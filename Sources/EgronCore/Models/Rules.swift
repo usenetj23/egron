@@ -128,16 +128,19 @@ public enum PortMatcher: Sendable, Hashable, Codable {
     case any
     case single(UInt16)
     case range(UInt16, UInt16)
+    /// Any entry of a `PortGroup`. The engine reads it as one rule per entry, so it matches nothing by itself.
+    case group(UUID)
 
     public func matches(_ port: UInt16) -> Bool {
         switch self {
         case .any: true
         case .single(let p): p == port
         case .range(let lo, let hi): (min(lo, hi)...max(lo, hi)).contains(port)
+        case .group: false
         }
     }
     public var title: String {
-        switch self { case .any: "Any"; case .single(let p): "\(p)"; case .range(let a, let b): "\(a)-\(b)" }
+        switch self { case .any: "Any"; case .single(let p): "\(p)"; case .range(let a, let b): "\(a)-\(b)"; case .group: "a port group" }
     }
 
     func covers(_ other: PortMatcher) -> Bool {
@@ -290,7 +293,7 @@ extension RuleCondition {
         case .group: (serverRank, detail) = (3, 0)
         }
         let portRank: Int
-        switch port { case .any: portRank = 0; case .range: portRank = 1; case .single: portRank = 2 }
+        switch port { case .any: portRank = 0; case .range, .group: portRank = 1; case .single: portRank = 2 }
         let appRank: Int
         switch app { case .any: appRank = 0; case .group, .appleServices: appRank = 1; case .app: appRank = 2 }
         var extras = 0

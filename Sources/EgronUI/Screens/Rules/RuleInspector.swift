@@ -79,7 +79,7 @@ struct RuleInspector: View {
 
             Section("Connection") {
                 LabeledContent("Server") { Text("\(rule.condition.server.kindTitle): \(rule.condition.server.phrase)").font(.callout).textSelection(.enabled) }
-                LabeledContent("Port and protocol", value: RuleText.port(rule.condition))
+                LabeledContent("Port and protocol", value: model.portText(rule.condition))
                 LabeledContent("Direction", value: rule.condition.direction.accessibilityTitle)
                 LabeledContent("Interface", value: rule.condition.interface.displayTitle)
                 if rule.condition.geo != .any {

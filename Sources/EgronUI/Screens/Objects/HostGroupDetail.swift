@@ -157,7 +157,7 @@ struct HostGroupDetail: View {
 }
 
 /// An entry edited in place; an unreadable value goes back to what it was.
-private struct EntryField: View {
+struct EntryField: View {
     let value: String
     let commit: (String) -> Bool
     @State private var text = ""

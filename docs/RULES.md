@@ -52,6 +52,10 @@ CIDR works for IPv4 and IPv6 (IPv4-mapped IPv6 is normalised to IPv4; v4 never m
 A rule may name a **host group**: addresses, subnets (CIDR), ranges (`first-last`), host names (that name only) and `*.domain` entries. It applies
 when any entry matches and ranks as the same rule written for the narrowest entry that did. A missing group matches nothing.
 
+A rule may name a **port group**: ports (`443`), ranges (`8000-8100`) and service names from the catalog (`https`, every port of that name),
+each optionally for one protocol (`tcp:443`, `443/udp`). The engine reads the rule as one rule per entry, all with the rule's id, so each entry
+ranks as a single port or a port range would. An entry for another protocol than the rule's own is left out, and a missing group matches nothing.
+
 ## 2a. Top to bottom (optional)
 With **Rule Evaluation: Top to Bottom** the configuration carries an order of rule and blocklist ids
 (`Configuration.order`) and section 2 does not apply: of the applicable rules and blocklists, the highest in the order

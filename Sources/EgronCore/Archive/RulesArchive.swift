@@ -14,6 +14,8 @@ public struct RulesArchive: Codable, Sendable, Equatable {
     public var appGroups: [AppGroup]
     /// Absent in files from before host groups.
     public var hostGroups: [HostGroup]?
+    /// Absent in files from before port groups.
+    public var portGroups: [PortGroup]?
     /// Sections of the rule list. Absent in files from before they were exported.
     public var separators: [Separator]?
     /// Rule and blocklist ids, first to last, when rules are read top to bottom; nil while precedence decides.
@@ -39,10 +41,11 @@ public struct RulesArchive: Codable, Sendable, Equatable {
         }
     }
 
-    public init(exportedAt: Date = Date(), groups: [RuleGroup], rules: [Rule], appGroups: [AppGroup] = [], hostGroups: [HostGroup]? = nil,
+    public init(exportedAt: Date = Date(), groups: [RuleGroup], rules: [Rule], appGroups: [AppGroup] = [], hostGroups: [HostGroup]? = nil, portGroups: [PortGroup]? = nil,
                 separators: [Separator]? = nil, order: [UUID]? = nil, listNames: [String: String]? = nil) {
         self.version = order != nil || separators?.contains(where: \.isOff) == true ? Self.currentVersion : 1
         self.exportedAt = exportedAt; self.groups = groups; self.rules = rules; self.appGroups = appGroups; self.hostGroups = hostGroups
+        self.portGroups = portGroups
         self.separators = separators; self.order = order; self.listNames = listNames
     }
 
@@ -76,6 +79,11 @@ public struct RulesArchive: Codable, Sendable, Equatable {
         for group in archive.hostGroups ?? [] {
             if group.entries.count > HostGroup.maxEntries || group.entries.contains(where: { !HostGroup.isValid($0) }) {
                 throw ImportError.invalid("host group “\(group.name)” has too many or unreadable entries")
+            }
+        }
+        for group in archive.portGroups ?? [] {
+            if group.entries.count > PortGroup.maxEntries || group.entries.contains(where: { !PortGroup.isValid($0) }) {
+                throw ImportError.invalid("port group “\(group.name)” has too many or unreadable entries")
             }
         }
         let groupIDs = Set(archive.groups.map(\.id))

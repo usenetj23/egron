@@ -38,6 +38,7 @@ public enum StoreKey {
     public static let separatorPlaces = "separatorPlaces"
     /// The host groups as JSON.
     public static let hostGroups = "hostGroups"
+    public static let portGroups = "portGroups"
     /// The current `FilterPause` as JSON, absent when not paused.
     public static let pause = "pause"
     /// Lockdown (panic mode) across restarts: "1" while engaged.
