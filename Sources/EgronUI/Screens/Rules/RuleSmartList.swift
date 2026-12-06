@@ -37,8 +37,9 @@ enum RuleSmartList: String, Hashable, CaseIterable, Identifiable {
 
     var symbolName: String {
         switch self {
-        case .active: "checkmark.square.fill"
-        case .denied: "xmark.square.fill"
+        // The same marks the rule list draws for Allow and Deny.
+        case .active: RuleAction.allow.symbolName
+        case .denied: RuleAction.deny.symbolName
         case .recentChanges: "clock"
         case .recentlyUsed: "clock.arrow.circlepath"
         case .temporary: "hourglass"
@@ -46,12 +47,13 @@ enum RuleSmartList: String, Hashable, CaseIterable, Identifiable {
         }
     }
 
-    /// Colour coding: blue for the live and review states, red for denials,
-    /// orange for the time lists, green for rules with a lifetime.
+    /// Colour coding: green for live matches and rules with a lifetime, red for denials,
+    /// orange for the time lists, blue for the review queue.
     var tint: Color {
         switch self {
-        case .active, .unapproved: Theme.incoming
-        case .denied: Theme.denied
+        case .active: RuleAction.allow.tint
+        case .unapproved: Theme.incoming
+        case .denied: RuleAction.deny.tint
         case .recentChanges, .recentlyUsed: Theme.outgoing
         case .temporary: Theme.allowed
         }

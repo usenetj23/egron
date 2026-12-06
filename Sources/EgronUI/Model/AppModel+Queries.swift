@@ -97,7 +97,8 @@ extension AppModel {
     public var ruleSuggestions: [RuleSuggestion] {
         refreshAnalysisCache()
         if let cached = analysisCache.suggestions { return cached }
-        let fresh = RuleAnalyzer.suggestions(rules: rules, groups: groups, appInstalled: appInstalled)
+        let fresh = RuleAnalyzer.suggestions(rules: rules, groups: groups, profiles: profiles, blocked: enabledBlocklistIndex(),
+                                              appInstalled: appInstalled)
         analysisCache.suggestions = fresh
         analysisCache.byRule = Dictionary(fresh.map { ($0.ruleID, $0.kind) }, uniquingKeysWith: { a, _ in a })
         return fresh
@@ -109,9 +110,20 @@ extension AppModel {
     public func explanation(for rule: Rule) -> String {
         refreshAnalysisCache()
         if let text = analysisCache.explanations[rule.id] { return text }
-        let text = RuleAnalyzer.explanation(for: rule, in: rules, groups: groups, appGroups: appGroups, appInstalled: appInstalled)
+        let text = RuleAnalyzer.explanation(for: rule, in: rules, groups: groups, appGroups: appGroups, profiles: profiles,
+                                            blocked: enabledBlocklistIndex(), appInstalled: appInstalled)
         analysisCache.explanations[rule.id] = text
         return text
+    }
+
+    /// Building the index of large lists takes a while, so it is kept until the enabled lists change.
+    private func enabledBlocklistIndex() -> BlocklistIndex {
+        let enabled = blocklists.filter(\.isEnabled)
+        let key = enabled.map { "\($0.id)|\($0.updatedAt.timeIntervalSince1970)|\($0.entries.count)" }
+        if let cached = redundancyIndex, cached.key == key { return cached.index }
+        let index = BlocklistIndex(lists: enabled)
+        redundancyIndex = (key, index)
+        return index
     }
 
     private func refreshAnalysisCache() {

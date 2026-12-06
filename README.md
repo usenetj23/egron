@@ -96,7 +96,7 @@ Based on each project's own website and documentation in December 2026, not on t
   - The address of each blocklist you subscribe to, once when you add it and then once a week. Egron never subscribes on its own.
 - "You" on the Map is the country set in Language & Region, found offline. You can pin your own spot instead (right-click the map), or choose Location Services in Settings: macOS then works out the Mac's position, which Egron rounds to about a kilometer, uses only for the Map and never stores.
   - The threat-intelligence provider you enable in Settings (AbuseIPDB, OTX, VirusTotal or your own OpenCTI). Off by default; when on, only the remote address is sent for a verdict.
-  - The model server you configure for AI explanations (loopback by default, for example oMLX or Ollama). Off by default; only the connection's description (app, signature, address, port, names and verdicts shown on it) is sent, and only when you click Explain.
+  - The model server you configure for AI explanations (loopback by default, for example oMLX or Ollama). Off by default; only the connection's description (app, signature, address, port, names and verdicts shown on it, or for a rule in Tidy Up its app, server, port, finding and up to five recorded destinations) is sent, and only when you click Explain.
   - Your DNS resolver, for the host name behind an address, only with Look up host names turned on or when you click Look Up on a prompt.
   - The webhook address you enter in Settings (Discord, Slack or Telegram). Off by default; only the text of new critical findings is posted.
   - Your DNS resolver, for `example.com`, when you run the checks in Settings > Diagnostics.

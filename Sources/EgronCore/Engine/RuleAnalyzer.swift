@@ -19,26 +19,30 @@ public enum RuleSuggestionKind: String, Sendable, Hashable, Codable {
 public struct RuleSuggestion: Sendable, Hashable, Identifiable {
     public var ruleID: UUID
     public var kind: RuleSuggestionKind
+    /// For `.redundant`: the rule that goes on deciding the same connections once this one is gone.
+    public var coveredBy: UUID? = nil
     public var id: String { "\(ruleID)-\(kind.rawValue)" }
 }
 
 /// Housekeeping analysis behind "Tidy Up", plus the plain-language "How this rule is evaluated" text.
 public enum RuleAnalyzer {
     /// `appInstalled` reports whether a rule's app still exists, and `codeHash` the code directory hash of the file
-    /// at a path now; both injectable for tests.
-    public static func suggestions(rules: [Rule], groups: [RuleGroup], now: Date = Date(),
-                                   appInstalled: (AppRef) -> Bool = defaultAppInstalled,
+    /// at a path now; both injectable for tests. Deleting every rule reported as redundant changes no verdict.
+    public static func suggestions(rules: [Rule], groups: [RuleGroup], profiles: [Profile] = [],
+                                   blocked: BlocklistIndex = BlocklistIndex(lists: []), now: Date = Date(), appInstalled: (AppRef) -> Bool = defaultAppInstalled,
                                    codeHash: (String) -> String? = AppIdentityResolver.codeHash(executablePath:)) -> [RuleSuggestion] {
-        let active = rules.filter { $0.isEnabled && !$0.lifetime.isExpired(at: now) }
-        var out: [RuleSuggestion] = []
+        var found: [UUID: RuleSuggestion] = [:]
         for r in rules {
-            if case .app(let ref) = r.condition.app, !appInstalled(ref) { out.append(.init(ruleID: r.id, kind: .appMissing)) }
+            if case .app(let ref) = r.condition.app, !appInstalled(ref) { found[r.id] = .init(ruleID: r.id, kind: .appMissing) }
             else if case .app(let ref) = r.condition.app, ref.identifyBy == .path, let pin = ref.pinnedHash, let path = ref.path,
-                    codeHash(path) != pin { out.append(.init(ruleID: r.id, kind: .programChanged)) }
-            else if let last = r.lastMatchedAt, now.timeIntervalSince(last) > 90 * 86_400 { out.append(.init(ruleID: r.id, kind: .unused)) }
-            else if r.isEnabled, r.exceptionForBlocklistID == nil, active.contains(where: { $0.id != r.id && covers($0, r) }) { out.append(.init(ruleID: r.id, kind: .redundant)) }
+                    codeHash(path) != pin { found[r.id] = .init(ruleID: r.id, kind: .programChanged) }
+            else if let last = r.lastMatchedAt, now.timeIntervalSince(last) > 90 * 86_400 { found[r.id] = .init(ruleID: r.id, kind: .unused) }
         }
-        return out
+        // A rule that may be deleted for another reason must not be the one that makes a rule redundant.
+        var redundancy = Redundancy(rules: rules, groups: groups, profiles: profiles, blocked: blocked, now: now,
+                                    unavailable: Set(found.keys))
+        for (id, cover) in redundancy.findAll() { found[id] = .init(ruleID: id, kind: .redundant, coveredBy: cover) }
+        return rules.compactMap { found[$0.id] }
     }
 
     public static func defaultAppInstalled(_ ref: AppRef) -> Bool {
@@ -51,7 +55,12 @@ public enum RuleAnalyzer {
     /// dimension). A priority rule is never covered by one that is not: it also beats blocklists and rules the broader
     /// one loses to.
     public static func covers(_ broad: Rule, _ narrow: Rule) -> Bool {
-        guard broad.action == narrow.action, broad.condition != narrow.condition, broad.exceptionForBlocklistID == nil,
+        broad.condition != narrow.condition && decidesAlike(broad, narrow)
+    }
+
+    /// `covers`, or the very same condition twice.
+    static func decidesAlike(_ broad: Rule, _ narrow: Rule) -> Bool {
+        guard broad.action == narrow.action, broad.exceptionForBlocklistID == nil,
               broad.isPriority || !narrow.isPriority else { return false }
         let b = broad.condition, n = narrow.condition
         let appOK: Bool
@@ -75,11 +84,14 @@ public enum RuleAnalyzer {
         let transportOK = b.transport == .any || b.transport == n.transport
         let directionOK = b.direction == .both || b.direction == n.direction
         let interfaceOK = b.interface == .any || b.interface == n.interface
-        return appOK && serverOK && b.port.covers(n.port) && transportOK && directionOK && interfaceOK
+        let geoOK = b.geo == .any || b.geo == n.geo
+        return appOK && (serverOK || b.server == n.server) && b.port.covers(n.port) && transportOK && directionOK && interfaceOK && geoOK
     }
 
     /// "More specific than ‘Allow Slack → any server’, so it decides first." etc.
-    public static func explanation(for rule: Rule, in rules: [Rule], groups: [RuleGroup], appGroups: [AppGroup] = [], appInstalled: (AppRef) -> Bool = defaultAppInstalled) -> String {
+    public static func explanation(for rule: Rule, in rules: [Rule], groups: [RuleGroup], appGroups: [AppGroup] = [],
+                                   profiles: [Profile] = [], blocked: BlocklistIndex = BlocklistIndex(lists: []),
+                                   appInstalled: (AppRef) -> Bool = defaultAppInstalled) -> String {
         var parts: [String] = []
         if !rule.isEnabled { return "This rule is turned off, so connections fall through to the next rule or your mode." }
         let group = groups.first { $0.id == rule.groupID }
@@ -99,7 +111,8 @@ public enum RuleAnalyzer {
         if let broader = others.first(where: { covers($0, rule) && $0.condition.specificity < rule.condition.specificity }) {
             parts.append("More specific than “\(broader.title(appGroups: appGroups))”, so it decides first.")
         }
-        if let redundant = others.first(where: { covers($0, rule) }) {
+        let redundancy = Redundancy(rules: rules, groups: groups, profiles: profiles, blocked: blocked, now: Date(), unavailable: [])
+        if let id = redundancy.cover(for: rule), let redundant = rules.first(where: { $0.id == id }) {
             parts.append("Every connection this rule matches is already decided the same way by “\(redundant.title(appGroups: appGroups))”.")
         }
         let spec = rule.condition.specificity

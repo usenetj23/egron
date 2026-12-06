@@ -255,6 +255,7 @@ public final class AppModel {
     /// Results of the checks run from Settings.
     public var diagnostics: [DiagnosticCheck: DiagnosticOutcome] = [:]
     @ObservationIgnored var testAlertIDs: Set<UUID> = []
+    @ObservationIgnored var redundancyIndex: (key: [String], index: BlocklistIndex)?
     /// Replaced in tests.
     @ObservationIgnored var sendSyslog: @Sendable (SyslogTarget, [String]) -> Void = { $0.send($1) }
     @ObservationIgnored var webhookLastDispatch: [String: Date] = [:]

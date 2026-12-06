@@ -101,23 +101,26 @@ extension AppModel {
     /// Ask the model about a pcap digest produced by PCAPExport's reader.
     public func askAIAboutPCAP(file: String, digest: String) { askAI(id: "pcap:\(file)", facts: digest) }
 
-    private func askAI(id: String, facts: String) {
+    private static let connectionPrompt = """
+        You are a security assistant inside Egron, a personal firewall. Explain the connection \
+        in two or three short sentences: what it most likely is, whether it looks risky, and what \
+        the user could check or do. Plain language, no preamble, no lists.
+        Finish with one final line exactly: RECOMMENDATION: block|allow|monitor|log|none, picking \
+        the single most sensible action (block = deny it, allow = keep it, monitor = watch it, \
+        log = nothing to do but record it, none = leave it alone).
+        """
+
+    func askAI(id: String, facts: String, system: String? = nil) {
         guard aiConfigured, !aiBusyIDs.contains(id) else { return }
         aiBusyIDs.insert(id)
         let endpoint = settings.aiEndpointURL
         let model = settings.aiModel
         let explainer = aiExplainer
+        let system = system ?? Self.connectionPrompt
         Task { @MainActor [weak self] in
             defer { self?.aiBusyIDs.remove(id) }
             let request = ChatCompletion(model: model, messages: [
-                .init(role: "system", content: """
-                You are a security assistant inside Egron, a personal firewall. Explain the connection \
-                in two or three short sentences: what it most likely is, whether it looks risky, and what \
-                the user could check or do. Plain language, no preamble, no lists.
-                Finish with one final line exactly: RECOMMENDATION: block|allow|monitor|log|none, picking \
-                the single most sensible action (block = deny it, allow = keep it, monitor = watch it, \
-                log = nothing to do but record it, none = leave it alone).
-                """),
+                .init(role: "system", content: system),
                 .init(role: "user", content: facts),
             ])
             do {

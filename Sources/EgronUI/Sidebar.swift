@@ -120,21 +120,25 @@ struct SidebarView: View {
     /// so expanding from another route also navigates there — otherwise the chevron would flip
     /// with nothing visible changing.
     private var rulesRow: some View {
-        HStack(spacing: 6) {
-            Button { toggleRulesGroups() } label: {
-                Image(systemName: rulesGroupsExpanded ? "chevron.down" : "chevron.right")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(.secondary)
-                    .frame(width: 16, height: 16)
-                    .contentShape(Rectangle())
+        // The chevron trails, so the Rules icon lines up with its neighbours and the sub-list sits one level in.
+        Label {
+            HStack(spacing: 6) {
+                Text(Route.rules.title)
+                Spacer(minLength: 4)
+                countText(model.ruleCount)
+                Button { toggleRulesGroups() } label: {
+                    Image(systemName: rulesGroupsExpanded ? "chevron.down" : "chevron.right")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 16, height: 16)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(rulesGroupsExpanded ? "Collapse the rule list" : "Expand the rule list")
+                .accessibilityLabel(rulesGroupsExpanded ? "Collapse rule groups" : "Expand rule groups")
             }
-            .buttonStyle(.plain)
-            .help(rulesGroupsExpanded ? "Collapse the rule list" : "Expand the rule list")
-            .accessibilityLabel(rulesGroupsExpanded ? "Collapse rule groups" : "Expand rule groups")
-
-            Label(Route.rules.title, systemImage: Route.rules.symbolName)
-            Spacer(minLength: 4)
-            countText(model.ruleCount)
+        } icon: {
+            Image(systemName: Route.rules.symbolName)
         }
         .tag(SidebarSelection.route(.rules))
     }
@@ -232,18 +236,21 @@ struct SidebarView: View {
     }
 
     private func groupRow(for group: RuleGroup) -> some View {
-        HStack(spacing: Theme.Spacing.s) {
+        Label {
+            HStack(spacing: Theme.Spacing.s) {
+                Text(group.name).lineLimit(1)
+                Spacer(minLength: 4)
+                countText(model.rules.filter { $0.groupID == group.id }.count)
+                Toggle("Group enabled",
+                       isOn: Binding(get: { group.isEnabled }, set: { model.setGroupEnabled(group.id, $0) }))
+                    .labelsHidden().toggleStyle(.switch).controlSize(.mini)
+                    .help(group.isEnabled ? "Turn this group off" : "Turn this group on")
+            }
+        } icon: {
             RoundedRectangle(cornerRadius: 3, style: .continuous)
                 .fill(Theme.color(for: group.color))
                 .frame(width: 9, height: 9)
                 .accessibilityHidden(true)
-            Text(group.name).lineLimit(1)
-            Spacer(minLength: 4)
-            countText(model.rules.filter { $0.groupID == group.id }.count)
-            Toggle("Group enabled",
-                   isOn: Binding(get: { group.isEnabled }, set: { model.setGroupEnabled(group.id, $0) }))
-                .labelsHidden().toggleStyle(.switch).controlSize(.mini)
-                .help(group.isEnabled ? "Turn this group off" : "Turn this group on")
         }
         .padding(.leading, subListIndent)
         .opacity(group.isEnabled ? 1 : 0.55)

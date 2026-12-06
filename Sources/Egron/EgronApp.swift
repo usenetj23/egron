@@ -26,6 +26,11 @@ struct EgronApp: App {
         }
         .defaultSize(width: 600, height: 580)
 
+        Window("Tidy Up", id: AppModel.tidyUpWindowID) {
+            TidyUpView().environment(model)
+        }
+        .defaultSize(width: 1040, height: 760)
+
         MenuBarExtra(isInserted: Binding(get: { model.settings.showMenuBarIcon }, set: { v in if v != model.settings.showMenuBarIcon { model.updateSettings { $0.showMenuBarIcon = v } } })) {
             MenuBarContent().environment(model)
         } label: {

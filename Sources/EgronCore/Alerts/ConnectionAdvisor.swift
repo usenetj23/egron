@@ -26,6 +26,9 @@ public struct ConnectionAdvisor: Sendable {
         public var confidence: Double
         /// What spoke for the result, strongest first.
         public var reasons: [String]
+
+        /// Nothing to say.
+        public static let none = Advice(recommendation: nil, confidence: 0, reasons: [])
     }
 
     private struct Counts { var allow = 0, deny = 0 }

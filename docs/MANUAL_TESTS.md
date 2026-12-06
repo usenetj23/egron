@@ -31,6 +31,13 @@ installed in `/Applications`, after Diagnostics passes.
 - [ ] Zooming with the trackpad and the scroll wheel is smooth with a few hundred nodes.
 - [ ] Panning and selecting a node stay responsive while traffic arrives.
 
+## Tidy Up and sidebar
+
+- [ ] Review on the Rules screen opens the Tidy Up window; selecting several findings allows turning off or deleting them.
+- [ ] Show in Rules brings the main window forward with the rule selected.
+- [ ] With a model set up, Explain answers in the window.
+- [ ] The Rules sub-list and the groups sit one level in; collapsing and expanding works.
+
 ## Menu bar and appearance
 
 - [ ] The menu bar panel keeps its height in every state.

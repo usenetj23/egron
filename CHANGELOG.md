@@ -6,6 +6,8 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **Tidy Up window.** Findings open in their own window: the rule next to the rule covering it, the app's details,
+  its recorded connections, what your other rules suggest and, if a model is set up, its explanation.
 - **Diagnostics.** A Settings tab shows a test prompt and checks the filter extension, lockdown, tripwires, DNS
   blocking, the databases and the audit log. `docs/MANUAL_TESTS.md` lists what only a person can check.
 - **egronctl.** With command line access turned on, `egronctl` reads status, rules, findings and verifies the audit
@@ -100,6 +102,9 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Fixed
 
+- Tidy Up no longer calls a rule redundant when deleting it would change a decision: the covering rule must be on
+  in every profile that uses it, last as long, cover the same countries, and no other rule or blocklist may take over.
+- The sidebar indents the Rules sub-list, and Active and Denied use the same marks as the rule list.
 - Monitoring only mode no longer keeps more than a processor core busy: `nettop` is given an idle input.
 
 ## [1.6.0] - 2026-12-05

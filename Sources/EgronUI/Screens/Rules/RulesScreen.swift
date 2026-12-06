@@ -35,7 +35,6 @@ struct RulesScreen: View {
     @AppStorage("egron.rules.recentChangesMode") private var recentChangesModeRaw = "added"
 
     var recentChangesMode: RecentChangesMode { RecentChangesMode(rawValue: recentChangesModeRaw) ?? .added }
-    @State var showTidyUp = false
     @State var pendingDelete: DeleteRequest?
     @State var pendingImport: PendingImport?
     @State var importResult: String?
@@ -117,7 +116,6 @@ struct RulesScreen: View {
         .navigationSubtitle(subtitle(shown: shownRules, total: allRows.count, suggestionCount: suggestions.count))
         .toolbar { toolbarContent(shown: shownRules, total: allRows.count, suggestionCount: suggestions.count, unapprovedCount: unapprovedCount) }
         .background { keyboardShortcuts }
-        .sheet(isPresented: $showTidyUp) { TidyUpSheet(onReveal: reveal) }
         .confirmationDialog(deleteTitle(pendingDelete), isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                             titleVisibility: .visible, presenting: pendingDelete) { request in
             Button(request.ids.count == 1 ? "Delete Rule" : "Delete \(request.ids.count) Rules", role: .destructive) { performDelete(request) }
@@ -164,7 +162,7 @@ struct RulesScreen: View {
     }
 
     func openTidyUp() {
-        showTidyUp = true
+        model.openWindow(id: AppModel.tidyUpWindowID)
     }
 
     @ViewBuilder
