@@ -321,22 +321,28 @@ struct AIRecommendationRow: View {
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background(tint.opacity(0.15), in: Capsule())
                 .foregroundStyle(tint)
-            if let c = connection {
-                switch rec {
-                case .block:
-                    Button("Block it") { model.setDecision(.deny, for: c) }
-                        .buttonStyle(.borderedProminent).controlSize(.small).tint(Theme.denied)
-                case .allow:
-                    Button("Allow it") { model.setDecision(.allow, for: c) }
-                        .controlSize(.small)
-                case .monitor:
-                    Button("Show related") { model.showInMonitor(c) }
-                        .controlSize(.small)
-                case .log, .none:
-                    EmptyView()
-                }
-            }
+            if connection != nil, rec == .monitor { showRelatedButton }
         }
         .padding(.vertical, 2)
+        if let c = connection, [.block, .allow, .monitor].contains(rec) {
+            HStack(spacing: Theme.Spacing.s) {
+                decision("Allow", .allow, suggested: rec == .allow, tint: Theme.allowed, for: c)
+                decision("Ask Each Time", .ask, suggested: rec == .monitor, tint: Theme.accent, for: c)
+                decision("Block", .deny, suggested: rec == .block, tint: Theme.denied, for: c)
+            }
+            .controlSize(.small)
+        }
+    }
+
+    @ViewBuilder private var showRelatedButton: some View {
+        if let c = connection { Button("Show related") { model.showInMonitor(c) }.controlSize(.small) }
+    }
+
+    @ViewBuilder private func decision(_ title: String, _ action: RuleAction, suggested: Bool, tint: Color, for c: Connection) -> some View {
+        if suggested {
+            Button(title) { model.setDecision(action, for: c) }.buttonStyle(.borderedProminent).tint(tint)
+        } else {
+            Button(title) { model.setDecision(action, for: c) }
+        }
     }
 }

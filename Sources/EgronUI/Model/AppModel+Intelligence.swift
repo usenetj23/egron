@@ -219,8 +219,10 @@ extension AppModel {
         in two or three short sentences: what it most likely is, whether it looks risky, and what \
         the user could check or do. Plain language, no preamble, no lists.
         Finish with one final line exactly: RECOMMENDATION: block|allow|monitor|log|none, picking \
-        the single most sensible action (block = deny it, allow = keep it, monitor = watch it, \
-        log = nothing to do but record it, none = leave it alone).
+        the single most sensible action (block = deny it, allow = keep it, monitor = allow it but ask again \
+        each time, log = nothing to do but record it, none = leave it alone). Your text and this line must agree. \
+        Addresses of big shared clouds (Google, Amazon, Microsoft, Cloudflare) are often flagged by reputation \
+        services because of other tenants, so weigh that.
         """
 
     static let reportPrompt = """
@@ -229,8 +231,10 @@ extension AppModel {
         suggest, and what to do about the address and the application if one is given. Detections by a few obscure engines \
         are often false alarms. Plain language, no preamble, no lists.
         Finish with one final line exactly: RECOMMENDATION: block|allow|monitor|log|none, picking \
-        the single most sensible action (block = deny it, allow = keep it, monitor = watch it, \
-        log = nothing to do but record it, none = leave it alone).
+        the single most sensible action (block = deny it, allow = keep it, monitor = allow it but ask again \
+        each time, log = nothing to do but record it, none = leave it alone). Your text and this line must agree. \
+        Addresses of big shared clouds (Google, Amazon, Microsoft, Cloudflare) are often flagged by reputation \
+        services because of other tenants, so weigh that.
         """
 
     private static let rulePrompt = """
