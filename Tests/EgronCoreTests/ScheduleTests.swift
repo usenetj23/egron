@@ -56,3 +56,43 @@ struct ScheduleTests {
         #expect(Schedule(name: "x").summary(calendar: calendar) == "Every day")
     }
 }
+
+struct HostsFileTests {
+    @Test func readsAddressesAndNamesAndIgnoresComments() {
+        let report = HostsFile.analyze("""
+        # a comment
+        127.0.0.1   localhost
+        ::1  localhost ip6-localhost  # trailing
+        fe80::1%lo0 localhost
+
+        """)
+        #expect(report.problems.isEmpty)
+        #expect(report.lines.map(\.address) == ["127.0.0.1", "::1", "fe80::1%lo0"])
+        #expect(report.lines[1].names == ["localhost", "ip6-localhost"])
+        #expect(report.isWritable)
+    }
+
+    @Test func namesTheLineOfEachProblem() {
+        let report = HostsFile.analyze("127.0.0.1 ok.example\n127.0.0.1 http://launcher.example/\nnot-an-ip host\n127.0.0.2\n")
+        #expect(report.problems.map(\.line) == [2, 3, 4])
+        #expect(report.isWritable, "a bad line is a warning, the text can still be written")
+    }
+
+    @Test func warnsWhenPublicAndLocalAddressesAreMixed() {
+        #expect(HostsFile.analyze("127.0.0.1 a.example\n203.0.113.9 b.example\n").mixedPublic == ["203.0.113.9"])
+        #expect(HostsFile.analyze("203.0.113.9 b.example\n").mixedPublic.isEmpty)
+        #expect(HostsFile.analyze("127.0.0.1 a.example\n10.0.0.5 b.example\n").mixedPublic.isEmpty)
+    }
+
+    @Test func refusesTextThatCannotBeWritten() {
+        #expect(!HostsFile.analyze("127.0.0.1 a\u{0}b\n").isWritable)
+        #expect(!HostsFile.analyze(String(repeating: "127.0.0.1 a.example\n", count: 60_000)).isWritable)
+    }
+
+    @Test func readsHostSwitchProfiles() throws {
+        let json = Data(#"{"profiles":[{"id":"1","name":"WoT","content":"127.0.0.1 localhost\n","enabled":false,"profile_type":"local","remote_url":null,"last_synced":null},{"id":"2","name":" ","content":"x","enabled":true,"profile_type":"local","remote_url":null,"last_synced":null}],"guard_external_changes":true}"#.utf8)
+        let profiles = try HostsFile.profiles(fromHostSwitch: json)
+        #expect(profiles.map(\.name) == ["WoT"])
+        #expect(profiles.allSatisfy { !$0.isEnabled }, "nothing is switched on by an import")
+    }
+}

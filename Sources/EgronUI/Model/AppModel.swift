@@ -23,6 +23,12 @@ public final class AppModel {
     public internal(set) var hostGroups: [HostGroup] = [] { didSet { analysisRevision &+= 1 } }
     public internal(set) var portGroups: [PortGroup] = [] { didSet { analysisRevision &+= 1 } }
     public internal(set) var schedules: [Schedule] = []
+    public internal(set) var hostsProfiles: [HostsProfile] = []
+    /// What /etc/hosts held before Egron first wrote it.
+    var hostsOriginal: String?
+    public internal(set) var hostsApplying = false
+    /// Counts applications, so a screen reading the system file reads it again.
+    public internal(set) var hostsRevision = 0
     /// The profile a schedule switched on and that has not ended yet; nil outside every window.
     var scheduledProfileID: UUID?
     /// Sections of the All Rules list (`AppModel+Separators.swift`). A switched off one takes its rules out of force.
