@@ -127,7 +127,9 @@ public struct ThreatIntelFetcher: Sendable {
         let score = Self.intValue(d["abuseConfidenceScore"])
         let status: ThreatIntelVerdict.Status = score >= 50 ? .malicious : score >= 25 ? .suspicious : .clean
         var verdict = ThreatIntelVerdict(ip: ip, provider: .abuseipdb, status: status, score: score,
-                                         detail: "confidence \(score)%, \(Self.intValue(d["totalReports"])) reports")
+                                         detail: "confidence \(score)%, \(Self.intValue(d["totalReports"])) reports"
+                                            + ["isp", "usageType"].compactMap { (d[$0] as? String).flatMap { $0.isEmpty ? nil : String($0.prefix(60)) } }
+                                                .map { ", \($0)" }.joined())
         verdict.rateLimit = rateLimit
         return verdict
     }
@@ -387,6 +389,38 @@ public struct VirusTotalReport: Sendable, Hashable {
     public var reputation: Int?
     public var categories: [String] = []
     public var lastAnalysis: Date?
+    /// Who runs the network of an address.
+    public var owner: String?
+    public var asn: Int?
+    public var country: String?
+    public var network: String?
+    public var registrar: String?
+    public var created: Date?
+    /// Page title and where a URL ends up after redirects.
+    public var title: String?
+    public var finalURL: String?
+    public var tags: [String] = []
+    /// Engines that flagged it, as "Engine: result", worst first, at most ten.
+    public var flaggedBy: [String] = []
+    public var communityHarmless = 0
+    public var communityMalicious = 0
+
+    /// What a person or a model needs to judge the result, one fact per line.
+    public var summary: String {
+        guard found else { return "\(target.kind) \(target.text): VirusTotal has no record of it." }
+        var lines = ["\(target.kind): \(target.text)",
+                     "VirusTotal engines: \(malicious) malicious, \(suspicious) suspicious, \(harmless) harmless, \(undetected) undetected"]
+        if let owner { lines.append("Network owner: \(owner)" + (asn.map { ", AS\($0)" } ?? "")) }
+        if let country { lines.append("Country: \(country)") }
+        if let registrar { lines.append("Registrar: \(registrar)" + (created.map { ", created \($0.formatted(date: .abbreviated, time: .omitted))" } ?? "")) }
+        if let title { lines.append("Page title: \(title)") }
+        if let finalURL, finalURL != target.text { lines.append("Ends at: \(finalURL)") }
+        if let reputation { lines.append("Community reputation: \(reputation) (\(communityMalicious) malicious votes, \(communityHarmless) harmless)") }
+        if !categories.isEmpty { lines.append("Categories: \(categories.joined(separator: ", "))") }
+        if !tags.isEmpty { lines.append("Tags: \(tags.joined(separator: ", "))") }
+        if !flaggedBy.isEmpty { lines.append("Flagged by: \(flaggedBy.joined(separator: "; "))") }
+        return lines.joined(separator: "\n")
+    }
 
     public var status: ThreatIntelVerdict.Status {
         malicious >= 3 ? .malicious : (malicious >= 1 || suspicious >= 2) ? .suspicious : .clean
@@ -431,6 +465,27 @@ extension ThreatIntelFetcher {
         if let reputation = attributes["reputation"] as? Int { report.reputation = reputation }
         if let categories = attributes["categories"] as? [String: String] { report.categories = Array(Set(categories.values)).sorted() }
         if let seconds = attributes["last_analysis_date"] as? Int { report.lastAnalysis = Date(timeIntervalSince1970: TimeInterval(seconds)) }
+        report.owner = attributes["as_owner"] as? String
+        report.asn = attributes["asn"] as? Int
+        report.country = attributes["country"] as? String
+        report.network = attributes["network"] as? String
+        report.registrar = attributes["registrar"] as? String
+        if let seconds = attributes["creation_date"] as? Int { report.created = Date(timeIntervalSince1970: TimeInterval(seconds)) }
+        report.title = (attributes["title"] as? String).map { String($0.prefix(200)) }
+        report.finalURL = (attributes["last_final_url"] as? String).map { String($0.prefix(300)) }
+        report.tags = ((attributes["tags"] as? [String]) ?? []).prefix(12).map { String($0.prefix(40)) }
+        if let votes = attributes["total_votes"] as? [String: Any] {
+            report.communityHarmless = intValue(votes["harmless"]); report.communityMalicious = intValue(votes["malicious"])
+        }
+        if let results = attributes["last_analysis_results"] as? [String: [String: Any]] {
+            let flagged = results.compactMap { name, entry -> (Int, String)? in
+                let category = entry["category"] as? String
+                guard category == "malicious" || category == "suspicious" else { return nil }
+                let result = (entry["result"] as? String).map { String($0.prefix(40)) } ?? category ?? ""
+                return (category == "malicious" ? 0 : 1, "\(String(name.prefix(40))): \(result)")
+            }
+            report.flaggedBy = flagged.sorted { ($0.0, $0.1) < ($1.0, $1.1) }.prefix(10).map(\.1)
+        }
         return report
     }
 }

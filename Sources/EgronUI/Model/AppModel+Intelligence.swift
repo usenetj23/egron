@@ -223,6 +223,16 @@ extension AppModel {
         log = nothing to do but record it, none = leave it alone).
         """
 
+    static let reportPrompt = """
+        You are a security assistant inside Egron, a personal firewall. The user looked up an address, domain or URL at \
+        VirusTotal. Judge the result in two or three short sentences: how worrying it is, what the detections or the owner \
+        suggest, and what to do about the address and the application if one is given. Detections by a few obscure engines \
+        are often false alarms. Plain language, no preamble, no lists.
+        Finish with one final line exactly: RECOMMENDATION: block|allow|monitor|log|none, picking \
+        the single most sensible action (block = deny it, allow = keep it, monitor = watch it, \
+        log = nothing to do but record it, none = leave it alone).
+        """
+
     private static let rulePrompt = """
         You are a security assistant inside Egron, a personal firewall. Review the rule in two or three short \
         sentences: what it allows or blocks, whether it is broader than it needs to be, and whether it looks \
@@ -269,7 +279,7 @@ extension AppModel {
         }
     }
 
-    private func connectionFacts(_ c: Connection) -> String {
+    func connectionFacts(_ c: Connection) -> String {
         var lines = [
             "App: \(c.app.name)",
             "To: \(c.endpoint.displayHost) port \(c.servicePort) (\(c.endpoint.transport.title), \(c.direction.title))",

@@ -146,4 +146,27 @@ struct VirusTotalLookupTests {
         #expect(ThreatIntelFetcher.virusTotalReport(Data("{}".utf8), target: .domain("x.example")) == nil)
         #expect(ThreatIntelFetcher.virusTotalReport(Data("nonsense".utf8), target: .domain("x.example")) == nil)
     }
+
+    @Test func readsOwnerEnginesAndTagsForAnAddress() throws {
+        let json = Data(#"{"data":{"attributes":{"last_analysis_stats":{"malicious":2,"suspicious":1,"harmless":50,"undetected":10},"as_owner":"Example Hosting","asn":64500,"country":"NL","network":"203.0.113.0/24","tags":["tor","scanner"],"total_votes":{"harmless":3,"malicious":7},"reputation":-4,"last_analysis_results":{"Zeta":{"category":"suspicious","result":"suspicious"},"Alpha":{"category":"malicious","result":"phishing"},"Beta":{"category":"harmless","result":"clean"}}}}}"#.utf8)
+        let report = try #require(ThreatIntelFetcher.virusTotalReport(json, target: .address("203.0.113.9")))
+        #expect(report.owner == "Example Hosting" && report.asn == 64500 && report.country == "NL")
+        #expect(report.network == "203.0.113.0/24" && report.tags == ["tor", "scanner"])
+        #expect(report.flaggedBy == ["Alpha: phishing", "Zeta: suspicious"], "worst first, harmless left out")
+        #expect(report.communityMalicious == 7)
+        #expect(report.summary.contains("Network owner: Example Hosting, AS64500"))
+        #expect(report.summary.contains("Flagged by: Alpha: phishing; Zeta: suspicious"))
+    }
+
+    @Test func readsTheTitleAndFinalAddressOfAUrl() throws {
+        let json = Data(#"{"data":{"attributes":{"last_analysis_stats":{"malicious":0,"suspicious":0,"harmless":5,"undetected":1},"title":"Sign in","last_final_url":"https://login.example/x"}}}"#.utf8)
+        let report = try #require(ThreatIntelFetcher.virusTotalReport(json, target: .url("http://short.example/a")))
+        #expect(report.title == "Sign in" && report.finalURL == "https://login.example/x")
+        #expect(report.summary.contains("Ends at: https://login.example/x"))
+    }
+
+    @Test func aMissingRecordSaysSoInTheSummary() {
+        #expect(VirusTotalReport(target: .domain("new.example"), found: false).summary.contains("no record"))
+    }
 }
+

@@ -261,6 +261,10 @@ public final class AppModel {
     var aiModelProblem: String?
     /// Opt-in reputation verdicts, keyed by IP.
     public var threatVerdicts: [String: ThreatIntelVerdict] = [:]
+    /// VirusTotal answers asked for by hand this session, keyed by the address, host name or URL checked.
+    public var virusTotalReports: [String: VirusTotalReport] = [:]
+    public var virusTotalBusy: Set<String> = []
+    public var virusTotalProblems: [String: String] = [:]
     /// AI explanations, keyed by the subject id (alert id or host).
     public var aiExplanations: [String: String] = [:]
     public var aiRecommendations: [String: AIRecommendation] = [:]

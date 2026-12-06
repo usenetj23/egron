@@ -26,8 +26,6 @@ private struct ConnectionInspector: View {
     @Environment(AppModel.self) private var model
     let vm: MonitorViewModel
     let connection: Connection
-    @State private var virusTotalTarget: String?
-
     var body: some View {
         let c = connection
         let matched = model.matchedRule(for: c)
@@ -64,9 +62,7 @@ private struct ConnectionInspector: View {
             if model.settings.lookUpPorts { portIntelSection(c.servicePort) }
             if model.virusTotalReady {
                 Section("VirusTotal") {
-                    Button("Check \(c.endpoint.host == nil ? "Address" : "Host")…", systemImage: "shield.lefthalf.filled") {
-                        virusTotalTarget = c.endpoint.host ?? c.endpoint.ip
-                    }
+                    ForEach(virusTotalTargets(c), id: \.self) { VirusTotalCard(text: $0, connection: c) }
                 }
             }
             TrafficSection(received: c.bytesReceived, sent: c.bytesSent)
@@ -76,9 +72,12 @@ private struct ConnectionInspector: View {
             ProcessSection(app: c.app, pid: c.pid)
         }
         .formStyle(.grouped)
-        .sheet(item: Binding(get: { virusTotalTarget.map(VirusTotalRequest.init) }, set: { virusTotalTarget = $0?.text })) {
-            VirusTotalSheet(initial: $0.text)
-        }
+    }
+
+    /// The host name when there is one, and the address.
+    private func virusTotalTargets(_ c: Connection) -> [String] {
+        [c.endpoint.host, c.endpoint.ip].compactMap { $0 }.filter { VirusTotalReport.Target.detect($0) != nil }
+            .reduce(into: []) { if !$0.contains($1) { $0.append($1) } }
     }
 
     private func header(_ c: Connection) -> some View {
@@ -167,36 +166,8 @@ private struct ConnectionInspector: View {
         }
     }
 
-    /// The model's suggested action, shown as a tinted chip with the matching
-    /// one-click action — the point of asking the model is being able to act.
     @ViewBuilder private func aiRecommendation(_ rec: AIRecommendation, for c: Connection) -> some View {
-        let tint: Color = switch rec {
-        case .block: Theme.denied
-        case .allow: Theme.allowed
-        case .monitor: Theme.accent
-        case .log, .none: Color.secondary
-        }
-        HStack(spacing: Theme.Spacing.s) {
-            Text("Suggested: \(rec.label)")
-                .font(.caption.weight(.semibold))
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(tint.opacity(0.15), in: Capsule())
-                .foregroundStyle(tint)
-            switch rec {
-            case .block:
-                Button("Block it") { model.setDecision(.deny, for: c) }
-                    .buttonStyle(.borderedProminent).controlSize(.small).tint(Theme.denied)
-            case .allow:
-                Button("Allow it") { model.setDecision(.allow, for: c) }
-                    .controlSize(.small)
-            case .monitor:
-                Button("Show related") { model.showInMonitor(c) }
-                    .controlSize(.small)
-            case .log, .none:
-                EmptyView()
-            }
-        }
-        .padding(.vertical, 2)
+        AIRecommendationRow(rec: rec, connection: c)
     }
 
     private func showMatch(_ m: MatchedRuleInfo) {
@@ -328,4 +299,44 @@ private struct ProcessSection: View {
 struct VirusTotalRequest: Identifiable {
     let text: String
     var id: String { text }
+}
+
+/// The model's suggested action, shown as a tinted chip with the matching one-click action,
+/// the point of asking the model is being able to act.
+struct AIRecommendationRow: View {
+    @Environment(AppModel.self) private var model
+    let rec: AIRecommendation
+    let connection: Connection?
+
+    var body: some View {
+        let tint: Color = switch rec {
+        case .block: Theme.denied
+        case .allow: Theme.allowed
+        case .monitor: Theme.accent
+        case .log, .none: Color.secondary
+        }
+        HStack(spacing: Theme.Spacing.s) {
+            Text("Suggested: \(rec.label)")
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(tint.opacity(0.15), in: Capsule())
+                .foregroundStyle(tint)
+            if let c = connection {
+                switch rec {
+                case .block:
+                    Button("Block it") { model.setDecision(.deny, for: c) }
+                        .buttonStyle(.borderedProminent).controlSize(.small).tint(Theme.denied)
+                case .allow:
+                    Button("Allow it") { model.setDecision(.allow, for: c) }
+                        .controlSize(.small)
+                case .monitor:
+                    Button("Show related") { model.showInMonitor(c) }
+                        .controlSize(.small)
+                case .log, .none:
+                    EmptyView()
+                }
+            }
+        }
+        .padding(.vertical, 2)
+    }
 }
