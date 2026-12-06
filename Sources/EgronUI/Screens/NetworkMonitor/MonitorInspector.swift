@@ -65,6 +65,9 @@ private struct ConnectionInspector: View {
                     ForEach(virusTotalTargets(c), id: \.self) { VirusTotalCard(text: $0, connection: c) }
                 }
             }
+            if model.shodanReady, ThreatIntelFetcher.isShareable(c.endpoint.ip) {
+                Section("Shodan") { ShodanCard(ip: c.endpoint.ip) }
+            }
             TrafficSection(received: c.bytesReceived, sent: c.bytesSent)
             if model.aiConfigured || model.aiExplanation(for: c.id) != nil || model.aiBusy(for: c.id) {
                 aiCard(c)

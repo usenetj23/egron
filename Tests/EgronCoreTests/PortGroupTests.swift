@@ -170,3 +170,25 @@ struct VirusTotalLookupTests {
     }
 }
 
+
+struct ShodanLookupTests {
+    @Test func readsPortsOwnerSoftwareAndFlaws() throws {
+        let json = Data(#"{"ip_str":"203.0.113.9","ports":[443,22],"org":"Example Hosting","isp":"Example ISP","asn":"AS64500","hostnames":["a.example"],"tags":["cloud"],"last_update":"2026-12-01T10:00:00.000000","vulns":["CVE-2020-0001"],"data":[{"port":22,"product":"OpenSSH","version":"6.4","vulns":{"CVE-2014-2532":{"cvss":5.8}}},{"port":443,"product":"nginx","version":"1.18"}]}"#.utf8)
+        let report = try #require(ThreatIntelFetcher.shodanReport(json, ip: "203.0.113.9"))
+        #expect(report.ports == [22, 443])
+        #expect(report.organization == "Example Hosting" && report.asn == "AS64500")
+        #expect(report.vulnerabilities == ["CVE-2014-2532", "CVE-2020-0001"])
+        #expect(report.products == ["OpenSSH 6.4", "nginx 1.18"])
+        #expect(report.summary.contains("Open ports seen: 22, 443"))
+        #expect(report.pageURL?.absoluteString == "https://www.shodan.io/host/203.0.113.9")
+    }
+
+    @Test func anUnreadableAnswerIsRefused() {
+        #expect(ThreatIntelFetcher.shodanReport(Data("nonsense".utf8), ip: "203.0.113.9") == nil)
+        #expect(ThreatIntelFetcher.shodanReport(Data("{}".utf8), ip: "203.0.113.9") == nil)
+    }
+
+    @Test func aMissingRecordSaysSo() {
+        #expect(ShodanReport(ip: "203.0.113.9", found: false).summary.contains("no record"))
+    }
+}

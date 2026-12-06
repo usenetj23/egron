@@ -269,6 +269,10 @@ public final class AppModel {
     /// What every set-up provider said about an address when asked by hand, by provider.
     public var reputationAnswers: [String: [ThreatIntelProvider: ThreatIntelVerdict]] = [:]
     public var reputationBusy: Set<String> = []
+    /// Shodan lookups made by hand this session, by address.
+    public var shodanReports: [String: ShodanReport] = [:]
+    public var shodanBusy: Set<String> = []
+    public var shodanProblems: [String: String] = [:]
     public var virusTotalProblems: [String: String] = [:]
     /// AI explanations, keyed by the subject id (alert id or host).
     public var aiExplanations: [String: String] = [:]

@@ -61,6 +61,8 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public var threatIntelAPIKey: String = ""
     /// Platform address when the provider is OpenCTI.
     public var threatIntelBaseURL: String = ""
+    /// Key for looking up an address at Shodan by hand. Empty leaves Shodan off.
+    public var shodanAPIKey: String = ""
     /// Providers tried when the main one has used up its quota or its key is refused, in this order. One per provider.
     public var threatIntelBackups: [ThreatIntelAccount] = []
     /// AbuseIPDB checks per day the account allows.
@@ -163,7 +165,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         case updateCountryDatabaseMonthly
         case askBeforeQuitting
         case autoUpdateBlocklists
-        case threatIntelProvider, threatIntelAPIKey, threatIntelBaseURL, threatIntelBackups, abuseIPDBDailyLimit
+        case threatIntelProvider, threatIntelAPIKey, threatIntelBaseURL, shodanAPIKey, threatIntelBackups, abuseIPDBDailyLimit
         case aiExplanationsEnabled, aiEndpointURL, aiModel, aiProvider, aiProviderModels, alertsClearedAt
         case notificationsEnabled, notifyOnPrompts, notifyOnThreats, notifyOnDevices
         case settingsEditingProtected, hasCompletedOnboarding
@@ -204,6 +206,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         threatIntelAPIKey = try c.decodeIfPresent(String.self, forKey: .threatIntelAPIKey) ?? threatIntelAPIKey
         threatIntelBaseURL = try c.decodeIfPresent(String.self, forKey: .threatIntelBaseURL) ?? threatIntelBaseURL
         abuseIPDBDailyLimit = try c.decodeIfPresent(Int.self, forKey: .abuseIPDBDailyLimit) ?? abuseIPDBDailyLimit
+        shodanAPIKey = try c.decodeIfPresent(String.self, forKey: .shodanAPIKey) ?? shodanAPIKey
         threatIntelBackups = try c.decodeIfPresent([ThreatIntelAccount].self, forKey: .threatIntelBackups) ?? threatIntelBackups
         aiExplanationsEnabled = try c.decodeIfPresent(Bool.self, forKey: .aiExplanationsEnabled) ?? aiExplanationsEnabled
         aiEndpointURL = try c.decodeIfPresent(String.self, forKey: .aiEndpointURL) ?? aiEndpointURL

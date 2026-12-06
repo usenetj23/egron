@@ -61,7 +61,7 @@ public struct ThreatIntelVerdict: Sendable, Codable, Equatable {
 public struct ThreatIntelFetcher: Sendable {
     public var timeout: TimeInterval = 8
 
-    private let session: URLSession
+    let session: URLSession
     public init(session: URLSession = .shared) { self.session = session }
 
     public func check(ip: String, provider: ThreatIntelProvider, apiKey: String, baseURL: String = "") async -> ThreatIntelVerdict {
@@ -112,7 +112,7 @@ public struct ThreatIntelFetcher: Sendable {
         var rateLimit: ThreatIntelRateLimit? = nil
     }
 
-    private static func unreadable() -> ProviderError {
+    static func unreadable() -> ProviderError {
         ProviderError(failure: .other, message: "The provider sent an answer Egron could not read")
     }
 
@@ -224,7 +224,7 @@ public struct ThreatIntelFetcher: Sendable {
         return data
     }
 
-    private static func ok(_ response: URLResponse, data: Data) throws {
+    static func ok(_ response: URLResponse, data: Data) throws {
         guard let http = response as? HTTPURLResponse else {
             throw ProviderError(failure: .other, message: "The provider returned no HTTP status")
         }

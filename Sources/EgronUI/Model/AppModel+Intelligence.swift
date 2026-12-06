@@ -291,6 +291,7 @@ extension AppModel {
             "Bytes: sent \(c.bytesSent), received \(c.bytesReceived)",
         ]
         if let geo = c.endpoint.geo, !geo.isLocal { lines.append("Where: \(geo.city.isEmpty ? geo.country : geo.city), \(geo.country)") }
+        if let shodan = shodanReports[c.endpoint.ip] { lines.append(shodan.summary) }
         let answers = reputationFacts(forIP: c.endpoint.ip)
         if !answers.isEmpty {
             lines.append(answers)

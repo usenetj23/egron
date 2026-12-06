@@ -23,6 +23,9 @@ struct IntelligenceSettings: View {
             ForEach(Array(model.settings.threatIntelBackups.enumerated()), id: \.element.id) { index, account in
                 backupSection(index: index, account: account)
             }
+            Section("Shodan") {
+                SecureField("API key", text: model.setting(\.shodanAPIKey), prompt: Text("Optional, for looking up an address by hand"))
+            }
             Section {
                 Menu("Add Backup Provider", systemImage: "plus") {
                     ForEach(unusedProviders, id: \.self) { provider in
