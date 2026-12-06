@@ -18,6 +18,7 @@ struct ProtectionHealthSection: View {
                     Text(model.status.text)
                 }
             }
+            ExtensionHealthRow()
             healthRow("DNS protection", destination: .protection) {
                 DNSProtectionStatusText()
             }
@@ -88,6 +89,38 @@ struct AttackPatternSection: View {
             Toggle("Learn per-app volume baselines", isOn: model.setting(\.volumeBaselineEnabled))
         } header: {
             Text("Attack Patterns")
+        }
+    }
+}
+
+/// The filter extension's heartbeat: answering, holding other rules (they are sent again) or silent.
+private struct ExtensionHealthRow: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.openURL) private var openURL
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 15)) { context in
+            LabeledContent("Filter extension") {
+                HStack(spacing: Theme.Spacing.s) {
+                    switch model.extensionHealth.state(now: context.date) {
+                    case .inSync:
+                        Text("Answering, rules in sync").foregroundStyle(Theme.allowed)
+                    case .drifted:
+                        Text("Rules differed, sent again").foregroundStyle(Theme.attention)
+                    case .silent:
+                        Text("Not answering").foregroundStyle(Theme.attention)
+                    case .notConnected:
+                        Text("Not connected").foregroundStyle(.secondary)
+                    }
+                    if model.extensionHealth.lastSeen != nil {
+                        Button("Resync Rules") { model.resyncFilter?() }
+                    } else if model.resyncFilter != nil {
+                        Button("Open System Settings") {
+                            if let url = URL(string: "x-apple.systempreferences:com.apple.LoginItems-Settings.extension") { openURL(url) }
+                        }
+                    }
+                }
+            }
         }
     }
 }

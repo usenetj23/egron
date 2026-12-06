@@ -32,6 +32,10 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     private var dnsSettings: DNSProxySettings?
     private var reportDNS: (@Sendable (DNSProxyState) -> Void)?
     private var isRegistered = false
+    private var watch = ConfigurationWatch()
+    private var heartbeat: DispatchSourceTimer?
+    private var reportHealth: (@Sendable (ExtensionHealth) -> Void)?
+    private static let heartbeatInterval: TimeInterval = 30
     /// Which blocklist contents the extension was sent on the current connection.
     private var shipping = BlocklistShipping()
     private var reconnectDelay: TimeInterval = 1
@@ -106,6 +110,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     private func sendConfiguration(retrying: Bool = true) {
         guard let configuration = lastConfiguration, let provider = proxy() else { return }
         guard let data = FilterIPC.encode(shipping.update(for: configuration)) else { return }
+        watch.sent(data, at: Date())
         provider.apply(configuration: data) { [weak self, log] accepted in
             guard !accepted, let backend = self else { return }
             guard retrying else {
@@ -118,6 +123,59 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
                 backend.sendConfiguration(retrying: false)
             }
         }
+    }
+
+    // MARK: - Health
+
+    func observeHealth(_ report: @escaping @Sendable (ExtensionHealth) -> Void) {
+        queue.async {
+            self.reportHealth = report
+            report(self.watch.health)
+        }
+    }
+
+    /// Sends the rules and lists again, and checks in at once.
+    func resync() {
+        queue.async {
+            self.shipping.reset()
+            self.sendConfiguration()
+            self.beat()
+        }
+    }
+
+    /// Call on `queue`.
+    private func startHeartbeat() {
+        heartbeat?.cancel()
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + 2, repeating: Self.heartbeatInterval)
+        timer.setEventHandler { [weak self] in self?.beat() }
+        timer.resume()
+        heartbeat = timer
+    }
+
+    /// Call on `queue`.
+    private func beat() {
+        guard isRegistered, let provider = proxy() else { return }
+        provider.configurationDigest { [weak self] digest in
+            guard let backend = self else { return }
+            backend.queue.async {
+                guard backend.isRegistered else { return }
+                if backend.watch.heard(digest: digest, at: Date()) {
+                    backend.shipping.reset()
+                    backend.sendConfiguration()
+                }
+                backend.reportHealth?(backend.watch.health)
+            }
+        }
+    }
+
+    /// Call on `queue`.
+    private func stopHeartbeat() {
+        heartbeat?.cancel()
+        heartbeat = nil
+        isRegistered = false
+        watch.lost()
+        reportHealth?(watch.health)
     }
 
     func setEnabled(_ enabled: Bool) async {
@@ -257,7 +315,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
                     } else {
                         // A paused Egron leaves DNS alone as well.
                         if let report = self.reportDNS { self.configureDNSProxy(enabled: false, report: report) }
-                        self.isRegistered = false
+                        self.stopHeartbeat()
                         // The system stops the extension when its filter is disabled.
                         self.connection?.invalidate()
                         self.connection = nil
@@ -306,7 +364,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
     private func connectionLost(_ token: ObjectIdentifier) {
         guard let current = connection, ObjectIdentifier(current) == token else { return }
         connection = nil
-        isRegistered = false
+        stopHeartbeat()
         guard started, wantsEnabled else { return }
         status.yield(.unavailable(reason: "Lost contact with the filter extension; reconnecting"))
         let delay = reconnectDelay
@@ -326,6 +384,7 @@ final class NetworkExtensionBackend: NSObject, FilterBackend, OSSystemExtensionR
         sendCountryDatabase()
         isRegistered = true
         syncDNSProxy()
+        startHeartbeat()
         status.yield(wantsEnabled ? .active : .off)
     }
 

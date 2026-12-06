@@ -6,6 +6,8 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **Extension health.** Settings shows whether the filter extension answers its heartbeat and holds the current
+  rules. When its rules differ, Egron sends them again; a button does it on demand.
 - **Richer connection prompts.** The prompt names the network owner (DB-IP ASN Lite, offline), the host name, a
   known tracker behind it and a suggestion learned on the Mac from your own rules. With a model configured it can
   explain the connection. Answers can now last 15 minutes, 1 hour or 24 hours.

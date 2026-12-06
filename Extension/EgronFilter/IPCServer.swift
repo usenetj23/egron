@@ -141,7 +141,15 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
             return
         }
         control.receive(config)
+        if let url = Self.digestURL { try? Data(ConfigurationWatch.digest(of: configuration).utf8).write(to: url, options: .atomic) }
         reply(true)
+    }
+
+    /// Kept beside the configuration it describes, so a restarted extension reports what it actually loaded.
+    private static var digestURL: URL? { FilterDataProvider.storageDirectory?.appendingPathComponent("configuration.digest") }
+
+    func configurationDigest(reply: @escaping @Sendable (String) -> Void) {
+        reply(Self.digestURL.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "")
     }
 
     func setEnabled(_ enabled: Bool, reply: @escaping @Sendable (Bool) -> Void) {

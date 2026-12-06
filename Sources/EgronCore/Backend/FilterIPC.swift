@@ -58,6 +58,8 @@ public enum FilterIPC {
     func updateCountryDatabase(_ data: Data, reply: @escaping @Sendable (Bool) -> Void)
     /// Hands the filter's DNS proxy its settings (JSON `DNSProxySettings`). Replies `false` when they are malformed.
     func updateDNSProxy(_ data: Data, reply: @escaping @Sendable (Bool) -> Void)
+    /// Heartbeat. Replies with the SHA-256 of the last configuration update the filter applied, empty for none.
+    func configurationDigest(reply: @escaping @Sendable (String) -> Void)
     /// Answers a held connection.
     /// - Parameters:
     ///   - alertID: `PendingAlert.id.uuidString`.

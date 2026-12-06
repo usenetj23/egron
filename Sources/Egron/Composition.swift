@@ -42,6 +42,10 @@ enum Composition {
                 Task { @MainActor in model?.setDNSProxyState(state) }
             }
         }
+        filterExtension.observeHealth { [weak model] health in
+            Task { @MainActor in model?.extensionHealth = health }
+        }
+        model.resyncFilter = { filterExtension.resync() }
         model.onCountryDatabaseChanged = { url in
             countries.load(contentsOf: url)
             filterExtension.setCountryDatabase(url)
