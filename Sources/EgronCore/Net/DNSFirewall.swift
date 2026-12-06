@@ -167,6 +167,14 @@ public enum DNSRecordType: Sendable, Hashable, CustomStringConvertible {
     }
 }
 
+extension DNSRecordType {
+    /// The types DNS protection can refuse by name. A is left out: refusing it would stop name resolution altogether.
+    public static let blockable: [(name: String, code: UInt16)] = [
+        ("AAAA", 28), ("ANY", 255), ("HINFO", 13), ("HTTPS", 65), ("MX", 15), ("NULL", 10),
+        ("PTR", 12), ("SRV", 33), ("SVCB", 64), ("TXT", 16),
+    ]
+}
+
 public enum DNSClass: Sendable, Hashable {
     case internet, other(UInt16)
 
@@ -443,6 +451,7 @@ public enum DNSResponseBuilder {
         case .blocked(_, let action):
             switch action {
             case .nxdomain: return try nxdomain(to: query)
+            case .noData: return try noData(to: query)
             case .sinkhole(let addresses):
                 let asked = matchingFamily(addresses, for: query.question?.type)
                 return asked.isEmpty ? try noData(to: query) : try answer(to: query, addresses: asked)
@@ -482,6 +491,8 @@ public enum DNSBlockAction: Sendable, Hashable {
     /// Answer with these addresses instead — a LAN sinkhole serving a block page. An empty list is treated as
     /// `.nxdomain` by `DNSFirewallPolicy`.
     case sinkhole([IPAddress])
+    /// Answer that the name has no record of the asked type; what a refused record type gets.
+    case noData
 }
 
 /// What the policy decided about one query.
@@ -519,9 +530,12 @@ public struct DNSFirewallPolicy: Sendable {
     /// profile → exact normalized name → addresses. There is no implicit shared table: an override written for
     /// one profile must not leak into another.
     public private(set) var overridesByProfile: [String: [String: [IPAddress]]]
+    /// Record types refused for every name that has no override.
+    public private(set) var blockedTypes: Set<UInt16>
 
     public init(blockedSuffixes: [String] = [], blockAction: DNSBlockAction = .nxdomain,
-                overridesByProfile: [String: [String: [IPAddress]]] = [:]) {
+                overridesByProfile: [String: [String: [IPAddress]]] = [:], blockedTypes: Set<UInt16> = []) {
+        self.blockedTypes = blockedTypes
         var suffixes = Set<String>()
         for suffix in blockedSuffixes where Self.isValidBlocked(suffix) { suffixes.insert(DomainName.normalize(suffix)) }
         var table: [String: [String: [IPAddress]]] = [:]
@@ -609,7 +623,11 @@ public struct DNSFirewallPolicy: Sendable {
         // Only queries have a decision to make. A response arriving here is a wiring bug upstream of this core;
         // forwarding it is the least harmful reading, and `isQuery` is the caller's own guard.
         guard query.isQuery, let question = query.question else { return .forward }
-        return evaluate(name: question.name, activeProfile: activeProfile)
+        let byName = evaluate(name: question.name, activeProfile: activeProfile)
+        if case .overridden = byName { return byName }
+        guard blockedTypes.contains(question.type.rawValue) else { return byName }
+        let type = DNSRecordType.blockable.first { $0.code == question.type.rawValue }?.name ?? question.type.description
+        return .blocked(matched: "\(type) records", action: .noData)
     }
 
     public func evaluate(name: String, activeProfile: String) -> DNSFirewallDecision {

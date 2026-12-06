@@ -31,7 +31,8 @@ extension AppModel {
 
     private var dnsProxySettings: DNSProxySettings {
         DNSProxySettings(blockedSuffixes: settings.dnsBlockedSuffixes + sentSinkholeDomains, overrides: settings.dnsOverrides,
-                         sinkholeAddress: settings.dnsSinkholeAddress, upstream: settings.dnsUpstreamURL)
+                         sinkholeAddress: settings.dnsSinkholeAddress, upstream: settings.dnsUpstreamURL,
+                         blockedTypes: settings.dnsBlockedTypes.compactMap(UInt16.init(exactly:)))
     }
 
     /// Applies the DNS settings: to the filter extension, and to the loopback listener when the extension does not

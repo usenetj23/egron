@@ -395,3 +395,32 @@ private func responseWithPointerAnswer(address: [UInt8], qtype: Int) -> [UInt8] 
         #expect(parsed.set?.description.contains("→") == true)
     }
 }
+
+@Suite("DNS record type blocking") struct DNSRecordTypeBlockingTests {
+    private func query(_ name: String, _ type: UInt16) throws -> DNSPacket {
+        try DNSPacket(id: 7, flags: 0x0100, questions: [DNSQuestion(name: name, type: DNSRecordType(rawValue: type))])
+    }
+
+    @Test func aRefusedTypeGetsNoDataAndOtherTypesPass() throws {
+        let policy = DNSFirewallPolicy(blockedTypes: [16])
+        let txt = try query("example.com", 16)
+        let decision = policy.evaluate(txt, activeProfile: "default")
+        #expect(decision == .blocked(matched: "TXT records", action: .noData))
+        let reply = try #require(try DNSResponseBuilder.response(for: decision, to: txt))
+        #expect(reply.responseCode == .noError && reply.records.isEmpty && reply.id == 7)
+        #expect(policy.evaluate(try query("example.com", 1), activeProfile: "default") == .forward)
+    }
+
+    @Test func aHostsOverrideStillWins() throws {
+        let address = try #require(IPAddress("10.0.0.1"))
+        let policy = DNSFirewallPolicy(overridesByProfile: ["default": ["nas.example": [address]]], blockedTypes: [28])
+        #expect(policy.evaluate(try query("nas.example", 28), activeProfile: "default") == .overridden([address]))
+    }
+
+    @Test func settingsFromAnEarlierBuildStillDecode() throws {
+        let old = Data(#"{"blockedSuffixes":[],"overrides":[],"sinkholeAddress":"","upstream":""}"#.utf8)
+        #expect(try #require(DNSProxySettings(data: old)).policy.blockedTypes.isEmpty)
+        let new = try #require(DNSProxySettings(blockedTypes: [65]).encoded())
+        #expect(DNSProxySettings(data: new)?.policy.blockedTypes == [65])
+    }
+}

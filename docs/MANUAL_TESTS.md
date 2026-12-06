@@ -65,6 +65,10 @@ installed in `/Applications`, after Diagnostics passes.
 - [ ] Packet Captures, Rules tab: import a rules file, see loaded and not supported counts and matches.
 - [ ] Remove Rules empties the tab; the rules stay after a restart until removed.
 
+## DNS record types
+
+- [ ] With TXT blocked, `dig TXT example.com` through Egron's resolver returns no answers; `dig A` still does.
+
 ## Connection log
 
 - [ ] Window > Connection Log lists new connections while open; with Live off the list stays still.

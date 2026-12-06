@@ -39,6 +39,14 @@ struct DNSProtectionSection: View {
                         .frame(height: 72)
                         .focused($focus, equals: .suffixes)
                 }
+                LabeledContent("Blocked record types") {
+                    Menu(blockedTypesTitle) {
+                        ForEach(DNSRecordType.blockable, id: \.code) { type in
+                            Toggle(type.name, isOn: blockedType(Int(type.code)))
+                        }
+                    }
+                    .fixedSize()
+                }
                 LabeledContent("Overrides (address and name per line)") {
                     TextEditor(text: draft($overridesDraft, saved: model.settings.dnsOverrides.joined(separator: "\n")))
                         .font(.egMonoSmall)
@@ -60,6 +68,22 @@ struct DNSProtectionSection: View {
             if old == .sinkhole { commitSinkhole() }
         }
         .onDisappear(perform: commitDrafts)
+    }
+
+    private var blockedTypesTitle: String {
+        let chosen = DNSRecordType.blockable.filter { model.settings.dnsBlockedTypes.contains(Int($0.code)) }
+        return chosen.isEmpty ? "None" : chosen.map(\.name).joined(separator: ", ")
+    }
+
+    private func blockedType(_ code: Int) -> Binding<Bool> {
+        Binding(get: { model.settings.dnsBlockedTypes.contains(code) },
+                set: { on in
+                    commitDrafts()
+                    model.updateSettings(by: .user) { settings in
+                        settings.dnsBlockedTypes.removeAll { $0 == code }
+                        if on { settings.dnsBlockedTypes.append(code) }
+                    }
+                })
     }
 
     private var upstreamBinding: Binding<String> {

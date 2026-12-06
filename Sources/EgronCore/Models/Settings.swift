@@ -100,6 +100,8 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public var dnsUpstreamURL: String = ""
     /// Domain suffixes the local DNS protection blocks, one per line in the settings UI.
     public var dnsBlockedSuffixes: [String] = []
+    /// DNS record type numbers that DNS protection refuses.
+    public var dnsBlockedTypes: [Int] = []
     /// Hosts file lines (address, then names) that DNS protection answers itself.
     public var dnsOverrides: [String] = []
     /// Where blocked names point; empty answers that they do not exist.
@@ -158,7 +160,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         case aiExplanationsEnabled, aiEndpointURL, aiModel, alertsClearedAt
         case notificationsEnabled, notifyOnPrompts, notifyOnThreats, notifyOnDevices
         case settingsEditingProtected, hasCompletedOnboarding
-        case dnsProtectionEnabled, dnsUpstreamURL, dnsBlockedSuffixes, dnsOverrides, dnsSinkholeAddress, syslogTarget, syslogFormat, dnsSinkholeBlocklists, detonationAnalyzerPath, commandLineEnabled, markAutoRulesUnapproved,
+        case dnsProtectionEnabled, dnsUpstreamURL, dnsBlockedSuffixes, dnsOverrides, dnsSinkholeAddress, dnsBlockedTypes, syslogTarget, syslogFormat, dnsSinkholeBlocklists, detonationAnalyzerPath, commandLineEnabled, markAutoRulesUnapproved,
              attackPatternAutoBlockEnabled, attackPatternAutoBlockTTLMinutes, autoLockdownOnCritical,
              webhookURL, webhookTelegramChatID
         case tripwireCanariesEnabled, tripwireCanaryLocation, honeyPortEnabled, spoofDetectionEnabled
@@ -211,6 +213,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         dnsBlockedSuffixes = try c.decodeIfPresent([String].self, forKey: .dnsBlockedSuffixes) ?? dnsBlockedSuffixes
         dnsOverrides = try c.decodeIfPresent([String].self, forKey: .dnsOverrides) ?? dnsOverrides
         dnsSinkholeAddress = try c.decodeIfPresent(String.self, forKey: .dnsSinkholeAddress) ?? dnsSinkholeAddress
+        dnsBlockedTypes = try c.decodeIfPresent([Int].self, forKey: .dnsBlockedTypes) ?? dnsBlockedTypes
         syslogTarget = try c.decodeIfPresent(String.self, forKey: .syslogTarget) ?? syslogTarget
         dnsSinkholeBlocklists = try c.decodeIfPresent(Bool.self, forKey: .dnsSinkholeBlocklists) ?? dnsSinkholeBlocklists
         detonationAnalyzerPath = try c.decodeIfPresent(String.self, forKey: .detonationAnalyzerPath) ?? detonationAnalyzerPath

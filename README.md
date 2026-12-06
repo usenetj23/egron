@@ -43,6 +43,7 @@ The firewall is free: monitoring, alerts, rules, blocking and tracker protection
 - **Connection Log**: every connection as it was decided, kept as long as your history (at most 200,000 entries), with filters you can save, details and CSV export (Pro in the official app).
 - **Detections**: every kind of finding Egron raises, each of which you can turn off, give your own priority, and let notify, post to your webhook or block the host it is about (never anything on your local network).
 - **Packet rules**: import Suricata or Snort rule files and check saved captures against them, after the fact and without blocking. Supported: header, content with its positions, dsize, itype and icode; other rules are listed as not supported.
+- **DNS record types**: DNS Protection can refuse chosen record types (TXT, NULL, ANY, HTTPS and others) for every name without a hosts override.
 - **Services**: block TeamViewer, AnyDesk, VPNs, social networks, messengers, AI assistants, encrypted DNS and more with one switch each. The list is built in, so blocking downloads nothing; for Tor exit nodes and malicious addresses there are online lists under Blocklists.
 - **Packet Captures**: record packets with the system's `tcpdump` (macOS asks for an administrator password), filtered by interface, protocol, host and port, and read the conversations and payload signals in Egron. The files stay on your Mac.
 - **Tidy Up**: finds redundant rules, rules that never match, and rules for apps that are no longer installed.

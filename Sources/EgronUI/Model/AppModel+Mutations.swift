@@ -653,6 +653,7 @@ extension AppModel {
             || updated.dnsUpstreamURL != settings.dnsUpstreamURL
             || updated.dnsBlockedSuffixes != settings.dnsBlockedSuffixes
             || updated.dnsOverrides != settings.dnsOverrides
+            || updated.dnsBlockedTypes != settings.dnsBlockedTypes
             || updated.dnsSinkholeAddress != settings.dnsSinkholeAddress
             || updated.dnsSinkholeBlocklists != settings.dnsSinkholeBlocklists
         let tripwiresChanged = updated.tripwireCanariesEnabled != settings.tripwireCanariesEnabled

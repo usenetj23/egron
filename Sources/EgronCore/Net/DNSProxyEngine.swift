@@ -9,10 +9,14 @@ public struct DNSProxySettings: Codable, Sendable, Equatable {
     public var sinkholeAddress: String
     /// One upstream resolver (UDP, DoT or DoH); empty keeps the server each query was meant for.
     public var upstream: String
+    /// Record type numbers to refuse. Optional, so settings saved by earlier builds still decode.
+    public var blockedTypes: [UInt16]?
 
     public static let maximumBytes = 33_554_432
 
-    public init(blockedSuffixes: [String] = [], overrides: [String] = [], sinkholeAddress: String = "", upstream: String = "") {
+    public init(blockedSuffixes: [String] = [], overrides: [String] = [], sinkholeAddress: String = "", upstream: String = "",
+                blockedTypes: [UInt16]? = nil) {
+        self.blockedTypes = blockedTypes.flatMap { $0.isEmpty ? nil : $0 }
         self.blockedSuffixes = blockedSuffixes; self.overrides = overrides
         self.sinkholeAddress = sinkholeAddress; self.upstream = upstream
     }
@@ -33,7 +37,7 @@ public struct DNSProxySettings: Codable, Sendable, Equatable {
         }
         let sinkhole = IPAddress(sinkholeAddress.trimmingCharacters(in: .whitespaces))
         return DNSFirewallPolicy(blockedSuffixes: blockedSuffixes, blockAction: sinkhole.map { .sinkhole([$0]) } ?? .nxdomain,
-                                 overridesByProfile: ["default": table])
+                                 overridesByProfile: ["default": table], blockedTypes: Set(blockedTypes ?? []))
     }
 
     public var upstreams: DNSUpstreamSet? { DNSUpstreamSet.parse(upstream).set }
