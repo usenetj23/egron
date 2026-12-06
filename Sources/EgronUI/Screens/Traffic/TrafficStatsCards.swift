@@ -130,3 +130,61 @@ struct BrowserSitesCard: View {
         }
     }
 }
+
+/// Traffic per service port, from the recorded connections in the range.
+struct PortTrafficCard: View {
+    let connections: [Connection]
+    let onOpen: (String) -> Void
+
+    private struct Entry: Identifiable {
+        var port: UInt16
+        var transport: String
+        var connections: Int
+        var bytes: UInt64
+        var id: String { "\(port)/\(transport)" }
+    }
+
+    private var entries: [Entry] {
+        var byPort: [String: Entry] = [:]
+        for c in connections {
+            let transport = c.endpoint.transport.title
+            let key = "\(c.servicePort)/\(transport)"
+            var entry = byPort[key] ?? Entry(port: c.servicePort, transport: transport, connections: 0, bytes: 0)
+            entry.connections += c.connectionCount
+            entry.bytes += c.bytesSent + c.bytesReceived
+            byPort[key] = entry
+        }
+        return byPort.values.sorted { ($0.bytes, $1.port) > ($1.bytes, $0.port) }
+    }
+
+    var body: some View {
+        SectionCard("Traffic by Port") {
+            EmptyView()
+        } content: {
+            let top = Array(entries.prefix(12))
+            if top.isEmpty {
+                PanelEmpty("No traffic in this range")
+            } else {
+                let peak = Double(max(top.first?.bytes ?? 1, 1))
+                VStack(spacing: Theme.Spacing.s) {
+                    ForEach(top) { entry in
+                        Button { onOpen(String(entry.port)) } label: {
+                            HStack(spacing: Theme.Spacing.s) {
+                                Text(PortServices.display(entry.port, transport: entry.transport))
+                                    .lineLimit(1).frame(width: 200, alignment: .leading)
+                                ProgressView(value: Double(entry.bytes), total: peak).tint(Theme.accent)
+                                Text("\(Formatting.count(entry.connections)) \(entry.connections == 1 ? "connection" : "connections")")
+                                    .foregroundStyle(.secondary).tabularNumbers().frame(width: 130, alignment: .trailing)
+                                Text(Formatting.bytes(entry.bytes)).foregroundStyle(.secondary).tabularNumbers()
+                                    .frame(width: 74, alignment: .trailing)
+                            }
+                            .font(.callout)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+            }
+        }
+    }
+}

@@ -68,6 +68,8 @@ struct TrafficScreen: View {
                     TopTransferCards(apps: model.allApplicationTraffic(range: range, appID: appID),
                                      onOpen: { openMonitor(search: $0.app.name) })
                     VerdictChartCard(samples: report.samples)
+                    PortTrafficCard(connections: model.connectionsInRange(range).filter { appID == nil || $0.app.id == appID },
+                                    onOpen: { openMonitor(search: $0) })
                     BrowserSitesCard(browsers: model.browserSites(range: range, appID: appID), onOpen: { openMonitor(search: $0) })
                 }
                 .padding(Theme.Spacing.screen)

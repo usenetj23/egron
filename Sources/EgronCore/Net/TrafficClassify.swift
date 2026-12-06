@@ -150,7 +150,7 @@ public enum TrafficClassifier {
         // pretending it is HTTPS and ignoring it. `.quic` flows reach Egron with their own
         // transport value, so both spellings count.
         let isQUIC = port == 443 && (transport == .udp || transport == .quic)
-        let label = isQUIC ? "QUIC/HTTP3" : (portLabels[port] ?? transport.title)
+        let label = isQUIC ? "QUIC/HTTP3" : (portLabels[port] ?? PortServices.name(for: port)?.uppercased() ?? transport.title)
 
         if let host, host != ip, IPAddress(host) == nil {
             if matches(host: host, domains: trackerSet) {

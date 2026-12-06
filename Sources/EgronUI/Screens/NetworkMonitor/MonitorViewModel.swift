@@ -255,7 +255,7 @@ final class MonitorViewModel {
             subtitle: grouping == .apps ? nil : c.app.name, app: c.app, countryCode: geo?.countryCode,
             verdict: c.isDenied ? .denied : .allowed,
             location: geo.map { $0.isLocal ? "Local network" : $0.shortName } ?? "Unknown",
-            port: Int(c.servicePort), portText: "\(c.servicePort) \(c.endpoint.transport.title)", sent: c.bytesSent, received: c.bytesReceived,
+            port: Int(c.servicePort), portText: PortServices.display(c.servicePort, transport: c.endpoint.transport.title), sent: c.bytesSent, received: c.bytesReceived,
             lastSeen: c.lastSeen, isLive: c.isLive, isIncoming: c.direction == .incoming, childCount: 0, connection: c)
     }
 }

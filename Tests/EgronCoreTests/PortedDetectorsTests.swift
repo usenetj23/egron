@@ -138,10 +138,11 @@ struct PortedDetectorsTests {
         #expect(TrafficClassifier.classify(host: nil, ip: "203.0.113.9", port: 22, transport: .tcp).category == .admin)
         let quic = TrafficClassifier.classify(host: nil, ip: "140.82.113.25", port: 443, transport: .udp)
         #expect(quic.label == "QUIC/HTTP3")
-        let odd = TrafficClassifier.classify(host: "svc.internal", ip: "10.0.0.4", port: 8443, transport: .tcp)
+        let odd = TrafficClassifier.classify(host: "svc.internal", ip: "10.0.0.4", port: 40123, transport: .tcp)
         #expect(odd.category == .unknown)
         #expect(odd.hexColor == "#94a3b8")
         #expect(odd.label == "TCP")
+        #expect(TrafficClassifier.classify(host: nil, ip: "10.0.0.4", port: 8443, transport: .tcp).label == "HTTPS-ALT")
         #expect(TrafficClassifier.classify(host: "example.com", ip: "93.184.216.34", port: 80, transport: .tcp).hexColor == "#84cc16")
     }
 

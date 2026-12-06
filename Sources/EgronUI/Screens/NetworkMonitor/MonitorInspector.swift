@@ -52,7 +52,7 @@ private struct ConnectionInspector: View {
             }
             Section("Connection") {
                 LabeledContent("Remote", value: remote(c)).textSelection(.enabled)
-                LabeledContent("Port", value: PortServices.display(c.servicePort))
+                LabeledContent("Port", value: PortServices.display(c.servicePort, transport: c.endpoint.transport.title))
                 LabeledContent("Protocol", value: c.endpoint.transport.title)
                 LabeledContent("Direction", value: c.direction.title)
                 LabeledContent("Interface", value: c.interface.displayName)
