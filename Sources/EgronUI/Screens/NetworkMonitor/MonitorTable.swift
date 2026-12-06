@@ -10,7 +10,8 @@ struct MonitorTable: View {
     var body: some View {
         Table(of: MonitorRow.self, selection: selection, sortOrder: $vm.sortOrder) {
             TableColumn(vm.firstColumnTitle, value: \.title) { row in
-                MonitorNameCell(row: row)
+                // Cells made while scrolling or expanding lose the environment, and the flag needs the model.
+                MonitorNameCell(row: row).environment(model)
             }
             .width(min: 160, ideal: 340)
             TableColumn("Rule", value: \.ruleRank) { row in

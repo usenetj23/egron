@@ -6,6 +6,9 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **AI providers.** Explanations can use the Apple on-device model, Ollama, OpenAI, Anthropic, Google Gemini or
+  OpenRouter, beside any OpenAI compatible server. Keys live in the Keychain. Readable packet text is no longer sent to
+  a model that is not on this Mac.
 - **Local Services screen.** Listening ports with their current clients, a socket list, configured MCP servers and
   connections to AI providers. Block incoming connections to a program from its details.
 - **Capture analyzer.** Packet Captures now lists files in a sidebar and shows conversations, a packet inspector,
@@ -127,6 +130,7 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Fixed
 
+- Grouping the Network Monitor by country no longer quits the app.
 - Tidy Up no longer calls a rule redundant when deleting it would change a decision: the covering rule must be on
   in every profile that uses it, last as long, cover the same countries, and no other rule or blocklist may take over.
 - “Capture live packets” ends after its 60 seconds and offers the file: a tcpdump that ignores the request to stop

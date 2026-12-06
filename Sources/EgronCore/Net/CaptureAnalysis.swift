@@ -67,8 +67,11 @@ public struct CaptureAnalysis: Sendable {
     }
 
     /// What the local model is given.
-    public var digest: String {
-        var text = PcapReader.digestText(summary)
+    public var digest: String { digest(includingText: true) }
+
+    /// Without `includingText` nothing readable from the packets goes in: it can hold passwords.
+    public func digest(includingText: Bool) -> String {
+        var text = PcapReader.digestText(summary, includingText: includingText)
         text += "\n\nPayload signals:\n" + (report.signals.isEmpty ? "None found in this capture." : signalLines.joined(separator: "\n"))
         if !ruleMatches.isEmpty {
             text += "\n\nRule matches:\n" + ruleMatches.map(\.line).joined(separator: "\n")

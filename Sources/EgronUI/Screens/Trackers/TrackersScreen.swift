@@ -152,7 +152,7 @@ struct TrackersScreen: View {
     private func appTable(_ rows: [AppTrackers]) -> some View {
         Table(rows, selection: $selectedApp, sortOrder: $appSort, columnCustomization: $appColumns) {
             TableColumn("Block") { row in
-                TrackerBlockSwitch(app: row.app, labelsHidden: true)
+                TrackerBlockSwitch(app: row.app, labelsHidden: true).environment(model)
             }
             .width(ColumnWidth.block)
             .customizationID("block")

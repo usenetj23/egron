@@ -69,10 +69,77 @@ extension AppModel {
     // MARK: - AI explanations
 
     public var aiConfigured: Bool {
-        settings.aiExplanationsEnabled && !settings.aiEndpointURL.trimmingCharacters(in: .whitespaces).isEmpty
+        guard settings.aiExplanationsEnabled else { return false }
+        let provider = settings.aiProvider
+        switch provider {
+        case .custom: return !settings.aiEndpointURL.trimmingCharacters(in: .whitespaces).isEmpty
+        case .apple: return AppleOnDeviceModel.unavailableReason == nil
+        default: return !aiModelName.isEmpty && (!provider.needsKey || aiKeyed.contains(provider))
+        }
     }
 
-    public var aiIsLoopback: Bool { AlertExplainer.isLoopback(settings.aiEndpointURL) }
+    /// Whether what is asked about leaves this Mac.
+    var aiLeavesMac: Bool {
+        switch settings.aiProvider {
+        case .apple, .ollama: false
+        case .custom: !AlertExplainer.isLoopback(settings.aiEndpointURL)
+        default: true
+        }
+    }
+
+    var aiModelName: String {
+        let name = settings.aiProvider == .custom ? settings.aiModel : settings.aiProviderModels[settings.aiProvider.rawValue] ?? ""
+        return name.trimmingCharacters(in: .whitespaces)
+    }
+
+    func setAIModelName(_ name: String) {
+        updateSettings(by: .user) { settings in
+            if settings.aiProvider == .custom { settings.aiModel = name } else { settings.aiProviderModels[settings.aiProvider.rawValue] = name }
+        }
+    }
+
+    private static func keyID(_ provider: AIProvider) -> UUID {
+        let index = AIProvider.allCases.firstIndex(of: provider) ?? 0
+        return UUID(uuid: (0xA1, 0x9E, 0x7A, 0x10, 0, 0, 0x40, 0, 0x80, 0, 0, 0, 0, 0, 0, UInt8(index)))
+    }
+
+    func useAIKeys(_ store: any FeedCredentialStore) {
+        aiCredentials = store
+        aiKeyed = Set(AIProvider.allCases.filter { $0.needsKey && !(store.apiKey(for: Self.keyID($0)) ?? "").isEmpty })
+    }
+
+    /// Saves the key in the Keychain; an empty one removes it.
+    func setAIKey(_ key: String, for provider: AIProvider) {
+        let key = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        aiModelProblem = nil
+        guard !key.isEmpty else {
+            aiCredentials.removeAPIKey(for: Self.keyID(provider))
+            aiKeyed.remove(provider)
+            return
+        }
+        do {
+            try aiCredentials.setAPIKey(key, for: Self.keyID(provider))
+            aiKeyed.insert(provider)
+        } catch {
+            aiModelProblem = "The key could not be saved to the Keychain."
+        }
+    }
+
+    func aiKey(for provider: AIProvider) -> String {
+        provider.needsKey ? aiCredentials.apiKey(for: Self.keyID(provider)) ?? "" : ""
+    }
+
+    /// Asks the provider which models it offers.
+    func loadAIModels() async {
+        let provider = settings.aiProvider
+        aiModelProblem = nil
+        do {
+            aiModelChoices[provider] = try await aiExplainer.models(provider: provider, baseURL: settings.aiEndpointURL,
+                                                                   apiKey: aiKey(for: provider))
+        } catch {
+            aiModelProblem = error.localizedDescription
+        }
+    }
 
     public func aiExplanation(for id: String) -> String? { aiExplanations[id] }
     public func aiBusy(for id: String) -> Bool { aiBusyIDs.contains(id) }
@@ -101,6 +168,10 @@ extension AppModel {
     /// Ask the model about a pcap digest produced by PCAPExport's reader.
     public func askAIAboutPCAP(file: String, digest: String) { askAI(id: "pcap:\(file)", facts: digest) }
 
+    func askAIAboutCapture(file: String, analysis: CaptureAnalysis) {
+        askAIAboutPCAP(file: file, digest: analysis.digest(includingText: !aiLeavesMac))
+    }
+
     private static let connectionPrompt = """
         You are a security assistant inside Egron, a personal firewall. Explain the connection \
         in two or three short sentences: what it most likely is, whether it looks risky, and what \
@@ -114,7 +185,9 @@ extension AppModel {
         guard aiConfigured, !aiBusyIDs.contains(id) else { return }
         aiBusyIDs.insert(id)
         let endpoint = settings.aiEndpointURL
-        let model = settings.aiModel
+        let model = aiModelName
+        let provider = settings.aiProvider
+        let key = aiKey(for: provider)
         let explainer = aiExplainer
         let system = system ?? Self.connectionPrompt
         Task { @MainActor [weak self] in
@@ -124,7 +197,7 @@ extension AppModel {
                 .init(role: "user", content: facts),
             ])
             do {
-                let raw = try await explainer.complete(request, baseURL: endpoint)
+                let raw = try await explainer.complete(request, baseURL: endpoint, provider: provider, apiKey: key)
                 let (text, recommendation) = AlertExplainer.parseReply(raw)
                 self?.aiExplanations[id] = text
                 if let recommendation, recommendation != .none { self?.aiRecommendations[id] = recommendation }

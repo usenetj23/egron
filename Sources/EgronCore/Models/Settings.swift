@@ -76,6 +76,9 @@ public struct AppSettings: Sendable, Codable, Hashable {
     /// Loopback by default (OMLX, Ollama's /v1, llama.cpp server…).
     public var aiEndpointURL: String = "http://127.0.0.1:8000/v1"
     public var aiModel: String = ""
+    public var aiProvider: AIProvider = .custom
+    /// The model chosen for each provider other than the custom server, which keeps `aiModel`.
+    public var aiProviderModels: [String: String] = [:]
     /// Security alerts the user chose to ignore: detection kinds and hosts.
     public var alertsIgnoredKinds: [String] = []
     public var alertsIgnoredHosts: [String] = []
@@ -157,7 +160,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         case askBeforeQuitting
         case autoUpdateBlocklists
         case threatIntelProvider, threatIntelAPIKey, threatIntelBaseURL
-        case aiExplanationsEnabled, aiEndpointURL, aiModel, alertsClearedAt
+        case aiExplanationsEnabled, aiEndpointURL, aiModel, aiProvider, aiProviderModels, alertsClearedAt
         case notificationsEnabled, notifyOnPrompts, notifyOnThreats, notifyOnDevices
         case settingsEditingProtected, hasCompletedOnboarding
         case dnsProtectionEnabled, dnsUpstreamURL, dnsBlockedSuffixes, dnsOverrides, dnsSinkholeAddress, dnsBlockedTypes, syslogTarget, syslogFormat, dnsSinkholeBlocklists, detonationAnalyzerPath, commandLineEnabled, markAutoRulesUnapproved,
@@ -201,6 +204,8 @@ public struct AppSettings: Sendable, Codable, Hashable {
         aiExplanationsEnabled = try c.decodeIfPresent(Bool.self, forKey: .aiExplanationsEnabled) ?? aiExplanationsEnabled
         aiEndpointURL = try c.decodeIfPresent(String.self, forKey: .aiEndpointURL) ?? aiEndpointURL
         aiModel = try c.decodeIfPresent(String.self, forKey: .aiModel) ?? aiModel
+        aiProvider = (try? c.decodeIfPresent(AIProvider.self, forKey: .aiProvider)) ?? aiProvider
+        aiProviderModels = try c.decodeIfPresent([String: String].self, forKey: .aiProviderModels) ?? aiProviderModels
         alertsClearedAt = try c.decodeIfPresent(Date.self, forKey: .alertsClearedAt)
         notificationsEnabled = try c.decodeIfPresent(Bool.self, forKey: .notificationsEnabled) ?? notificationsEnabled
         notifyOnPrompts = try c.decodeIfPresent(Bool.self, forKey: .notifyOnPrompts) ?? notifyOnPrompts

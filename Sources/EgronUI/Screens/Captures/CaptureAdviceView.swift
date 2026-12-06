@@ -31,9 +31,9 @@ struct CaptureAdviceView: View {
                     ProgressView().controlSize(.small)
                 } else if model.aiConfigured {
                     Button(model.aiExplanation(for: id) == nil ? "Explain" : "Explain Again") {
-                        model.askAIAboutPCAP(file: record.path, digest: analysis.digest)
+                        model.askAIAboutCapture(file: record.path, analysis: analysis)
                     }
-                    .help("Send a summary of this capture to the model set up in Settings")
+                    .help("Send a summary of this capture to the model set up in Settings. Packet text is left out when the model is not on this Mac")
                 } else {
                     LabeledContent("No model set up") { Button("Open Settings") { model.openSettingsWindow() } }
                 }

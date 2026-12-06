@@ -503,32 +503,13 @@ extension AppModel {
     }
 
     private func askSecurityAI(id: String, facts: String) {
-        guard aiConfigured, !aiBusyIDs.contains(id) else { return }
-        aiBusyIDs.insert(id)
-        let endpoint = settings.aiEndpointURL
-        let model = settings.aiModel
-        let explainer = aiExplainer
-        Task { @MainActor [weak self] in
-            defer { self?.aiBusyIDs.remove(id) }
-            let request = ChatCompletion(model: model, messages: [
-                .init(role: "system", content: """
-                You are a security assistant inside Egron, a personal firewall. Given the detected findings, \
-                give a short prioritised assessment: what looks genuinely risky, what is probably benign, and \
-                the two or three concrete next steps a careful user should take. Plain language, no preamble. \
-                End with exactly one final line of this form, naming the single best action for the user: \
-                RECOMMENDATION: block | allow | monitor | log | none
-                """),
-                .init(role: "user", content: facts),
-            ])
-            do {
-                let raw = try await explainer.complete(request, baseURL: endpoint)
-                let (text, recommendation) = AlertExplainer.parseReply(raw)
-                self?.aiExplanations[id] = text
-                if let recommendation { self?.aiRecommendations[id] = recommendation }
-            } catch {
-                self?.aiExplanations[id] = "The model did not answer: \(error.localizedDescription)"
-            }
-        }
+        askAI(id: id, facts: facts, system: """
+            You are a security assistant inside Egron, a personal firewall. Given the detected findings, \
+            give a short prioritised assessment: what looks genuinely risky, what is probably benign, and \
+            the two or three concrete next steps a careful user should take. Plain language, no preamble. \
+            End with exactly one final line of this form, naming the single best action for the user: \
+            RECOMMENDATION: block | allow | monitor | log | none
+            """)
     }
 
     private static func securityAlertFacts(_ a: SecurityAlert, verdicts: [String: ThreatIntelVerdict]) -> String {

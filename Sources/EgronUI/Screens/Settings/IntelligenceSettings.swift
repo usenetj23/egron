@@ -6,6 +6,8 @@ import EgronCore
 struct IntelligenceSettings: View {
     @Environment(AppModel.self) private var model
 
+    @State private var keyDraft = ""
+
     var body: some View {
         Form {
             threatIntelSection
@@ -58,17 +60,69 @@ struct IntelligenceSettings: View {
 
     private var aiSection: some View {
         Section {
-            Toggle("Explain connections with a local model", isOn: model.setting(\.aiExplanationsEnabled))
+            Toggle("Explain connections with AI", isOn: model.setting(\.aiExplanationsEnabled))
             if model.settings.aiExplanationsEnabled {
-                TextField("Model server address", text: model.setting(\.aiEndpointURL), prompt: Text("http://127.0.0.1:8000/v1"))
-                if model.aiConfigured && !model.aiIsLoopback {
-                    Label("This address is not on this Mac: connection details will leave it", systemImage: "exclamationmark.triangle")
-                        .foregroundStyle(Theme.attention)
-                }
-                TextField("Model name", text: model.setting(\.aiModel), prompt: Text("leave empty for the server default"))
+                aiFields
             }
         } header: {
             Text("AI Explanations")
         }
+    }
+
+    @ViewBuilder private var aiFields: some View {
+        let provider = model.settings.aiProvider
+        Picker("Provider", selection: model.setting(\.aiProvider)) {
+            ForEach(AIProvider.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        if provider == .custom {
+            TextField("Model server address", text: model.setting(\.aiEndpointURL), prompt: Text("http://127.0.0.1:8000/v1"))
+        }
+        if provider == .apple {
+            LabeledContent("Status", value: AppleOnDeviceModel.unavailableReason ?? "Ready")
+        }
+        if provider.needsKey {
+            LabeledContent("API key") {
+                HStack {
+                    SecureField("API key", text: $keyDraft, prompt: Text(model.aiKeyed.contains(provider) ? "Saved in Keychain" : "Paste a key"))
+                        .labelsHidden()
+                        .onSubmit(saveKey)
+                    Button("Save", action: saveKey).disabled(keyDraft.isEmpty)
+                        .help("Keep the key in the Keychain")
+                    if model.aiKeyed.contains(provider) {
+                        Button("Remove") { model.setAIKey("", for: provider) }
+                            .help("Delete the key from the Keychain")
+                    }
+                }
+            }
+        }
+        if model.aiLeavesMac {
+            Label("What you ask about is sent to \(provider == .custom ? "an address off this Mac" : provider.title)",
+                  systemImage: "exclamationmark.triangle")
+                .foregroundStyle(Theme.attention)
+        }
+        if provider != .apple {
+            LabeledContent("Model") {
+                HStack {
+                    TextField("Model", text: Binding(get: { model.aiModelName }, set: { model.setAIModelName($0) }),
+                              prompt: Text(provider == .custom ? "leave empty for the server default" : "model name"))
+                        .labelsHidden()
+                    if let names = model.aiModelChoices[provider], !names.isEmpty {
+                        Menu("Choose") {
+                            ForEach(names, id: \.self) { name in Button(name) { model.setAIModelName(name) } }
+                        }
+                        .fixedSize()
+                    }
+                    Button("List Models") { Task { await model.loadAIModels() } }
+                        .disabled(provider.needsKey && !model.aiKeyed.contains(provider))
+                        .help("Ask the provider which models it offers")
+                }
+            }
+            if let problem = model.aiModelProblem { Text(problem).foregroundStyle(.red) }
+        }
+    }
+
+    private func saveKey() {
+        model.setAIKey(keyDraft, for: model.settings.aiProvider)
+        keyDraft = ""
     }
 }

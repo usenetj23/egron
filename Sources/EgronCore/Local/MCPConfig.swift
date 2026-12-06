@@ -131,6 +131,35 @@ public enum MCPConfig {
     }
 
     /// The `[mcp_servers.name]` tables of a Codex config: single line strings and string arrays.
+    /// Comments removed, and an array written over several lines joined into one.
+    private static func logicalLines(_ toml: String) -> [String] {
+        var lines: [String] = [], pending = "", depth = 0
+        for raw in toml.split(whereSeparator: \.isNewline) {
+            var quote: Character?
+            for c in raw {
+                if let open = quote {
+                    if c == open { quote = nil }
+                } else if c == "#" {
+                    break
+                } else if c == "\"" || c == "'" {
+                    quote = c
+                } else if c == "[" {
+                    depth += 1
+                } else if c == "]" {
+                    depth -= 1
+                }
+                pending.append(c)
+            }
+            if depth > 0 {
+                pending.append(" ")
+            } else {
+                lines.append(pending.trimmingCharacters(in: .whitespaces))
+                pending = ""; depth = 0
+            }
+        }
+        return lines
+    }
+
     static func parse(toml text: String, client: String, file: String) -> [MCPServer] {
         var out: [MCPServer] = []
         var current: Int?, inEnvironment = false
@@ -141,14 +170,11 @@ public enum MCPConfig {
                     if c == open { found.append(piece); piece = ""; quote = nil } else { piece.append(c) }
                 } else if c == "\"" || c == "'" {
                     quote = c
-                } else if c == "#" {
-                    break
                 }
             }
             return found
         }
-        for raw in text.split(whereSeparator: \.isNewline) {
-            let line = raw.trimmingCharacters(in: .whitespaces)
+        for line in logicalLines(text) {
             if line.hasPrefix("[") {
                 current = nil; inEnvironment = false
                 guard line.hasPrefix("[mcp_servers."), let end = line.firstIndex(of: "]") else { continue }

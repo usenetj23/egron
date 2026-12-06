@@ -121,7 +121,7 @@ public enum PcapReader {
 
     /// A compact plain-text digest for an LLM prompt: one header line, the flows, then payload
     /// strings. Order is deterministic, so the same capture always yields the same prompt text.
-    public static func digestText(_ summary: CaptureSummary, limit: Int = 4000) -> String {
+    public static func digestText(_ summary: CaptureSummary, limit: Int = 4000, includingText: Bool = true) -> String {
         var lines: [String] = []
 
         var headline = "\(Formatting.count(summary.packetCount)) packet\(summary.packetCount == 1 ? "" : "s")"
@@ -140,7 +140,7 @@ public enum PcapReader {
             lines.append("\(flow.src):\(flow.srcPort) -> \(flow.dst):\(flow.dstPort) \(flow.transport) "
                 + "\(flow.packets) pkt / \(Formatting.bytes(UInt64(max(0, flow.bytes))))")
         }
-        if !summary.asciiStrings.isEmpty {
+        if includingText, !summary.asciiStrings.isEmpty {
             lines.append("Payload strings:")
             for string in summary.asciiStrings { lines.append("  \"\(string)\"") }
         }

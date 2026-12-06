@@ -14,7 +14,12 @@ public struct KeychainFeedCredentialStore: FeedCredentialStore {
     public static let defaultService = "io.egron.app.feed"
     public let service: String
 
-    public init(service: String = KeychainFeedCredentialStore.defaultService) { self.service = service }
+    /// The name the Keychain shows for the items.
+    public let label: String
+
+    public init(service: String = KeychainFeedCredentialStore.defaultService, label: String = "Egron blocklist feed") {
+        self.service = service; self.label = label
+    }
 
     private func query(_ listID: UUID) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
@@ -38,7 +43,7 @@ public struct KeychainFeedCredentialStore: FeedCredentialStore {
         var add = query(listID)
         add[kSecValueData as String] = data
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        add[kSecAttrLabel as String] = "Egron blocklist feed"
+        add[kSecAttrLabel as String] = label
         let status = SecItemAdd(add as CFDictionary, nil)
         guard status == errSecSuccess else { throw KeychainLicenseVault.KeychainError(status: status) }
     }

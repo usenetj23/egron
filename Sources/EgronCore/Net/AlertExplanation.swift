@@ -88,46 +88,62 @@ public struct AlertExplainer: Sendable {
         return address.bytes == [UInt8](repeating: 0, count: 15) + [1]
     }
 
-    /// Sends `request` to `<base>/chat/completions` and returns the reply text.
-    public func complete(_ request: ChatCompletion, baseURL: String) async throws -> String {
-        let trimmed = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard var components = URLComponents(string: trimmed) else {
-            throw URLError(.unsupportedURL, userInfo: [NSLocalizedDescriptionKey: "That model address is not a valid URL."])
+    /// Sends the request to the provider and returns the reply text. `baseURL` is used by the custom server only.
+    public func complete(_ request: ChatCompletion, baseURL: String, provider: AIProvider = .custom,
+                         apiKey: String = "") async throws -> String {
+        if provider == .apple {
+            return try await AppleOnDeviceModel.complete(
+                instructions: request.messages.filter { $0.role == "system" }.map(\.content).joined(separator: "\n"),
+                prompt: request.messages.filter { $0.role != "system" }.map(\.content).joined(separator: "\n"))
         }
-        // The OpenAI convention puts the API under /v1; accept both forms.
-        var path = components.path
-        while path.hasSuffix("/") { path.removeLast() }
-        if path.isEmpty { components.path = "/v1/chat/completions" }
-        else if path.hasSuffix("/chat/completions") {}
-        else { components.path = path + "/chat/completions" }
-        guard let url = components.url else {
-            throw URLError(.unsupportedURL, userInfo: [NSLocalizedDescriptionKey: "That model address is not a valid URL."])
-        }
-        var httpRequest = URLRequest(url: url, timeoutInterval: timeout)
-        httpRequest.httpMethod = "POST"
-        httpRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        httpRequest.httpBody = try JSONSerialization.data(withJSONObject: [
-            "model": request.model,
-            "messages": request.messages.map { ["role": $0.role, "content": $0.content] },
-            "temperature": request.temperature,
-            "max_tokens": 600,
-        ])
-        let (data, response) = try await session.data(for: httpRequest)
-        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
-            let code = (response as? HTTPURLResponse)?.statusCode ?? -1
-            throw URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: "The model server failed: HTTP \(code)"])
-        }
-        let root = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
-        let choices = root?["choices"] as? [[String: Any]] ?? []
-        let message = choices.first?["message"] as? [String: Any]
-        let content = message?["content"] as? String
-        // Reasoning servers (oMLX and friends) sometimes fill only the reasoning field.
-        let text = ((content ?? "").trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                    ? (message?["reasoning_content"] as? String) ?? ""
-                    : content ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let url = try Self.endpoint(provider == .anthropic ? "messages" : "chat/completions",
+                                    base: provider.fixedBaseURL ?? baseURL)
+        let httpRequest = try provider.chatRequest(request, url: url, key: apiKey, timeout: timeout)
+        let (data, response) = try await session.data(for: httpRequest, delegate: NoRedirects())
+        try Self.check(response)
+        let text = provider.replyText(data)
         guard !text.isEmpty else {
             throw URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: "The model returned no text."])
         }
         return text
+    }
+
+    /// The models the provider offers for this key.
+    public func models(provider: AIProvider, baseURL: String, apiKey: String = "") async throws -> [String] {
+        guard provider != .apple else { return [] }
+        var url = try Self.endpoint("models", base: provider.fixedBaseURL ?? baseURL)
+        if provider == .anthropic { url.append(queryItems: [URLQueryItem(name: "limit", value: "1000")]) }
+        var request = URLRequest(url: url, timeoutInterval: timeout)
+        provider.authorize(&request, key: apiKey)
+        let (data, response) = try await session.data(for: request, delegate: NoRedirects())
+        try Self.check(response)
+        return AIProvider.modelNames(data)
+    }
+
+    /// The OpenAI convention puts the API under /v1; an address with or without it, or already ending in the
+    /// operation, all work.
+    private static func endpoint(_ operation: String, base: String) throws -> URL {
+        let invalid = URLError(.unsupportedURL, userInfo: [NSLocalizedDescriptionKey: "That model address is not a valid URL."])
+        guard var components = URLComponents(string: base.trimmingCharacters(in: .whitespacesAndNewlines)) else { throw invalid }
+        var path = components.path
+        while path.hasSuffix("/") { path.removeLast() }
+        if path.hasSuffix("/chat/completions") { path.removeLast("/chat/completions".count) }
+        components.path = (path.isEmpty ? "/v1" : path) + "/" + operation
+        guard let url = components.url else { throw invalid }
+        return url
+    }
+
+    private static func check(_ response: URLResponse) throws {
+        let code = (response as? HTTPURLResponse)?.statusCode ?? -1
+        guard (200..<300).contains(code) else {
+            let hint = code == 401 || code == 403 ? " (check the API key)" : ""
+            throw URLError(.badServerResponse, userInfo: [NSLocalizedDescriptionKey: "The model server failed: HTTP \(code)\(hint)"])
+        }
+    }
+
+    /// A key must not follow a redirect to another address.
+    private final class NoRedirects: NSObject, URLSessionTaskDelegate, Sendable {
+        func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
+                        newRequest request: URLRequest) async -> URLRequest? { nil }
     }
 }

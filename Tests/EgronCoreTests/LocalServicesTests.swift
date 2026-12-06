@@ -107,6 +107,23 @@ import Testing
         #expect(servers[1].isLocalURL)
         #expect(!"\(servers)".contains("hunter2"))
     }
+
+    @Test func readsAnArraySpreadOverSeveralLines() {
+        let toml = """
+        [mcp_servers.files]
+        command = "npx"
+        args = [
+          "-y",  # a comment with ] in it
+          "files-server",
+          "--root=[x]",
+          "--token", "hunter2",
+        ]
+        enabled = false
+        """
+        let servers = MCPConfig.parse(toml: toml, client: "Codex", file: "f")
+        #expect(servers.first?.arguments == ["-y", "files-server", "--root=[x]", "--token", "***"])
+        #expect(servers.first?.disabled == true)
+    }
 }
 
 @Suite("Local model probe") struct LocalModelProbeTests {

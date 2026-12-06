@@ -194,6 +194,12 @@ public final class AppModel {
     /// True while a LAN neighbour-table refresh is running, so refreshes never pile up.
     @ObservationIgnored var lanRefreshInFlight = false
     @ObservationIgnored var aiExplainer = AlertExplainer()
+    /// API keys of the hosted AI providers. In memory until `live()` installs the Keychain store.
+    @ObservationIgnored var aiCredentials: any FeedCredentialStore = InMemoryFeedCredentialStore()
+    /// Which providers have a key saved, so views need not ask the Keychain.
+    var aiKeyed: Set<AIProvider> = []
+    var aiModelChoices: [AIProvider: [String]] = [:]
+    var aiModelProblem: String?
     /// Opt-in reputation verdicts, keyed by IP.
     public var threatVerdicts: [String: ThreatIntelVerdict] = [:]
     /// AI explanations, keyed by the subject id (alert id or host).
@@ -429,6 +435,7 @@ public final class AppModel {
         }
         let model = AppModel(store: store, backend: backend, evaluator: evaluator, geoIP: geoIP, alertQueue: alertQueue)
         model.feedCredentials = KeychainFeedCredentialStore()
+        model.useAIKeys(KeychainFeedCredentialStore(service: "io.egron.app.ai", label: "Egron AI provider key"))
         if let raw = UserDefaults.standard.string(forKey: lastRouteKey), let last = Route(rawValue: raw) { model.route = last }
         model.lastError = startupError
         return model

@@ -84,6 +84,12 @@ installed in `/Applications`, after Diagnostics passes.
 - [ ] MCP Servers lists the configured servers, none of them showing a key.
 - [ ] Leaving the screen stops the periodic `lsof` runs.
 
+## AI providers
+
+- [ ] Apple on-device model shows its status and answers on a Mac with Apple Intelligence.
+- [ ] A hosted provider: save a key, List Models, choose one, Explain; Remove deletes the Keychain item.
+- [ ] A wrong key says to check the key.
+
 ## Connection log
 
 - [ ] Window > Connection Log lists new connections while open; with Live off the list stays still.
