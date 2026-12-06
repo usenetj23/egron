@@ -468,6 +468,7 @@ extension AppModel {
 
     /// Creates the rule the decision implies, unless it is "Once", tells the backend and dequeues the alert and its duplicates.
     public func resolveAlert(_ alert: PendingAlert, decision: AlertDecision) async {
+        if answeredTestAlert(alert, decision: decision) { return }
         let answered = alertQueue?.resolve(alert) ?? [alert]
         // Allowing a program that changed since its rules were made moves those rules to the new build. When they
         // now decide the connection as answered, no further rule is needed.
@@ -492,6 +493,7 @@ extension AppModel {
         // One instant for all, so identical timed answers make one rule.
         let now = Date()
         for alert in queued {
+            if answeredTestAlert(alert, decision: decision) { continue }
             answered += alertQueue?.resolve(alert) ?? [alert]
             // As in `resolveAlert`: a changed program's rules move to the new build, and may decide it already.
             if decision.action == .allow, !repinChangedProgramRules(for: alert.app).isEmpty,

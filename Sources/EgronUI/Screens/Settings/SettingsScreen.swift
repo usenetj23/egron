@@ -18,6 +18,7 @@ struct SettingsScreen: View {
             Tab(SettingsTab.intelligence.title, systemImage: SettingsTab.intelligence.symbolName, value: .intelligence) { IntelligenceSettings() }
             Tab(SettingsTab.locations.title, systemImage: SettingsTab.locations.symbolName, value: .locations) { LocationsSettings() }
             Tab(SettingsTab.data.title, systemImage: SettingsTab.data.symbolName, value: .data) { DataSettings() }
+            Tab(SettingsTab.diagnostics.title, systemImage: SettingsTab.diagnostics.symbolName, value: .diagnostics) { DiagnosticsSettings() }
             if model.licensingEnabled {
                 Tab(SettingsTab.pro.title, systemImage: SettingsTab.pro.symbolName, value: .pro) { ProSettings() }
             }
@@ -60,7 +61,7 @@ struct SettingsScreen: View {
 }
 
 enum SettingsTab: String, CaseIterable, Hashable {
-    case general, protection, alerts, intelligence, locations, data, pro
+    case general, protection, alerts, intelligence, locations, data, diagnostics, pro
 
     var title: String {
         switch self {
@@ -70,6 +71,7 @@ enum SettingsTab: String, CaseIterable, Hashable {
         case .intelligence: "Intelligence"
         case .locations: "Locations"
         case .data: "Privacy & Data"
+        case .diagnostics: "Diagnostics"
         case .pro: "Egron Pro"
         }
     }
@@ -82,6 +84,7 @@ enum SettingsTab: String, CaseIterable, Hashable {
         case .intelligence: "brain"
         case .locations: "globe.americas"
         case .data: "hand.raised"
+        case .diagnostics: "stethoscope"
         case .pro: "checkmark.seal"
         }
     }

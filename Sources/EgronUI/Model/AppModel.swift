@@ -252,6 +252,9 @@ public final class AppModel {
     /// Where `egronctl` connects. Set once at launch; nil in previews and tests.
     @ObservationIgnored public var controlSocketPath: String?
     @ObservationIgnored var controlServer: ControlServer?
+    /// Results of the checks run from Settings.
+    public var diagnostics: [DiagnosticCheck: DiagnosticOutcome] = [:]
+    @ObservationIgnored var testAlertIDs: Set<UUID> = []
     /// Replaced in tests.
     @ObservationIgnored var sendSyslog: @Sendable (SyslogTarget, [String]) -> Void = { $0.send($1) }
     @ObservationIgnored var webhookLastDispatch: [String: Date] = [:]

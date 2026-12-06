@@ -6,6 +6,8 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **Diagnostics.** A Settings tab shows a test prompt and checks the filter extension, lockdown, tripwires, DNS
+  blocking, the databases and the audit log. `docs/MANUAL_TESTS.md` lists what only a person can check.
 - **egronctl.** With command line access turned on, `egronctl` reads status, rules, findings and verifies the audit
   log over a socket only your user can open; its one change is a deny rule that expires (`block ... --ttl`).
 - **Configuration profiles.** Export the policy as a `.mobileconfig` file and install one on another Mac.

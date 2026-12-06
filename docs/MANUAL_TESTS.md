@@ -1,0 +1,44 @@
+# Manual tests
+
+What the automatic tests and Settings > Diagnostics cannot check. Run these on a build signed with your team,
+installed in `/Applications`, after Diagnostics passes.
+
+## Filter extension
+
+- [ ] First launch asks to allow the extension; after allowing it, the status reads "Filter active".
+- [ ] In Alert mode, `curl https://example.com` from Terminal shows a prompt and waits for the answer.
+- [ ] Deny blocks it; Allow for 15 minutes lets it through, and the rule disappears after 15 minutes.
+- [ ] With the app quit, existing deny rules still block.
+- [ ] A location rule (deny a country) blocks a server in that country, with the app open and with it quit.
+- [ ] Settings > Protection shows "Answering, rules in sync"; "Resync Rules" keeps it so.
+
+## Connection prompt
+
+- [ ] A connection to a bare address offers "Look Up" and shows the name after clicking it.
+- [ ] With the network owner database downloaded, the prompt names the owner.
+- [ ] With a model configured, "Explain" answers and the panel stays on screen.
+
+## DNS protection
+
+- [ ] Turning it on shows "On for all apps".
+- [ ] `dig` of a blocked name answers NXDOMAIN, or the sinkhole address when one is set.
+- [ ] An override resolves to its address; other names still resolve.
+- [ ] Names still resolve after a restart, a network change, and with a DoH upstream.
+- [ ] Turning it off, or turning the filter off, restores normal lookups.
+
+## Traffic graph
+
+- [ ] Zooming with the trackpad and the scroll wheel is smooth with a few hundred nodes.
+- [ ] Panning and selecting a node stay responsive while traffic arrives.
+
+## Menu bar and appearance
+
+- [ ] The menu bar panel keeps its height in every state.
+- [ ] Prompts and screens read well in light and dark appearance.
+
+## Tripwire, forwarding and command line
+
+- [ ] Editing a canary file raises a critical finding within a minute.
+- [ ] A new finding reaches the syslog server entered in Settings.
+- [ ] With command line access on, `swift run egronctl status` answers; with it off, it does not.
+- [ ] An exported profile installs on another account and changes nothing that was already stricter.

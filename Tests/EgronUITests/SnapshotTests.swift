@@ -49,6 +49,7 @@ import EgronCore
     static let settingsTabs: [(SettingsTab, AnyView)] = [
         (.general, AnyView(GeneralSettings())), (.protection, AnyView(ProtectionSettings())), (.alerts, AnyView(AlertsSettings())),
         (.locations, AnyView(LocationsSettings())), (.data, AnyView(DataSettings())),
+        (.diagnostics, AnyView(DiagnosticsSettings())),
     ]
 
     @Test func renderScreens() throws {
