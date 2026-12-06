@@ -8,11 +8,13 @@ import Foundation
 ///   is why there is no `chmod` afterwards: a root `chmod` on a path in a user-writable folder
 ///   follows a symlink planted there.
 /// * Every value that reaches the shell is validated (address, user name) or single-quoted (path).
-/// * The shell's exit status is tcpdump's own (`wait $pid`), and success needs both status 0 and
-///   an output file. Any previous file at the path is removed before launch, so a stale capture
+/// * The shell's exit status is tcpdump's own (`wait $pid`), or 0 when it had to be killed at the end of the
+///   window. Success needs both status 0 and an output file. Any previous file at the path is removed before launch, so a stale capture
 ///   is never mistaken for a fresh one.
 public enum LiveCapture {
     public static let durationSeconds = 60
+    /// How long tcpdump gets to stop by itself before it is killed.
+    static let stopGraceSeconds = 2
 
     public enum CommandError: Error, Equatable, Sendable {
         case invalidAddress
@@ -33,13 +35,18 @@ public enum LiveCapture {
     }
 
     /// The `sh` command line that captures `ip`:`port` into `path` for `durationSeconds`.
-    public static func shellCommand(path: String, ip: String, port: UInt16,
-                                    user: String) throws(CommandError) -> String {
+    public static func shellCommand(path: String, ip: String, port: UInt16, user: String,
+                                    seconds: Int = durationSeconds, tool: String = "tcpdump") throws(CommandError) -> String {
         guard let address = IPAddress(ip) else { throw .invalidAddress }
         guard isValidUserName(user) else { throw .invalidUserName }
         let filter = "host \(address.description) and port \(port)"
-        return "tcpdump -q -U -Z \(shellQuoted(user)) -i any -w \(shellQuoted(path)) \(shellQuoted(filter))"
-            + " >/dev/null 2>&1 & pid=$!; sleep \(durationSeconds); kill -INT $pid 2>/dev/null; wait $pid"
+        // On `-i any` tcpdump can sit on a stop request until another matching packet arrives, which for a closed
+        // connection is never. It is then killed; `-U` has already written every packet it saw. A tcpdump that
+        // ended before the time was up reports its own status.
+        return "\(tool) -q -U -Z \(shellQuoted(user)) -i any -w \(shellQuoted(path)) \(shellQuoted(filter))"
+            + " >/dev/null 2>&1 & pid=$!; sleep \(seconds);"
+            + " kill -TERM $pid 2>/dev/null || { wait $pid; exit $?; };"
+            + " sleep \(stopGraceSeconds); kill -KILL $pid 2>/dev/null && { wait $pid 2>/dev/null; exit 0; }; wait $pid"
     }
 
     /// The AppleScript that runs `shell` with administrator privileges.

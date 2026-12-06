@@ -31,6 +31,12 @@ installed in `/Applications`, after Diagnostics passes.
 - [ ] Zooming with the trackpad and the scroll wheel is smooth with a few hundred nodes.
 - [ ] Panning and selecting a node stay responsive while traffic arrives.
 
+## Live capture
+
+- [ ] Capture a connection that closes right away: after about a minute the dialog offering the file appears, and
+      `pgrep tcpdump` prints nothing.
+- [ ] Starting a second capture while one runs is refused.
+
 ## Tidy Up and sidebar
 
 - [ ] Review on the Rules screen opens the Tidy Up window; selecting several findings allows turning off or deleting them.

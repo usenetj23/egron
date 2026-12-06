@@ -104,6 +104,8 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 - Tidy Up no longer calls a rule redundant when deleting it would change a decision: the covering rule must be on
   in every profile that uses it, last as long, cover the same countries, and no other rule or blocklist may take over.
+- “Capture live packets” ends after its 60 seconds and offers the file: a tcpdump that ignores the request to stop
+  is killed. Only one capture runs at a time.
 - The sidebar indents the Rules sub-list, and Active and Denied use the same marks as the rule list.
 - Monitoring only mode no longer keeps more than a processor core busy: `nettop` is given an idle input.
 

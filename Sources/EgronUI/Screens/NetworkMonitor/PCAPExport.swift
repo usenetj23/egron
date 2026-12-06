@@ -10,6 +10,9 @@ import EgronCore
 ///    The result is a real payload capture for Tracexy, Wireshark or the
 ///    built-in reader + local-model digest.
 enum PCAPExport {
+    /// One capture at a time: two would write over each other and nothing shows that one is already running.
+    @MainActor private static var isCapturing = false
+
     // MARK: - Metadata export
 
     @MainActor
@@ -34,6 +37,10 @@ enum PCAPExport {
 
     @MainActor
     static func captureLive(for connection: Connection, in model: AppModel) {
+        guard !isCapturing else {
+            fail("A capture is already running", "It ends within \(LiveCapture.durationSeconds) s of its start.")
+            return
+        }
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "\(connection.endpoint.displayHost)-\(connection.endpoint.port)-live.pcap"
         panel.canCreateDirectories = true
@@ -72,6 +79,7 @@ enum PCAPExport {
             return
         }
         let script = LiveCapture.appleScript(running: shell)
+        isCapturing = true
 
         DispatchQueue.global(qos: .userInitiated).async {
             let task = Process()
@@ -95,6 +103,7 @@ enum PCAPExport {
             }
             let existed = FileManager.default.fileExists(atPath: url.path)
             DispatchQueue.main.async {
+                isCapturing = false
                 guard LiveCapture.succeeded(status: status, fileExists: existed) else {
                     fail(existed ? "Capture did not finish" : "Capture produced no file",
                          message.isEmpty ? "tcpdump exited with status \(status)." : message)
@@ -111,6 +120,8 @@ enum PCAPExport {
 
     @MainActor
     private static func followUp(_ url: URL, host: String, model: AppModel, connection: Connection, note: String) {
+        // A minute has passed; the user may be in another app.
+        NSApp.activate(ignoringOtherApps: true)
         let alert = NSAlert()
         alert.messageText = "PCAP ready for \(host)"
         alert.informativeText = note
