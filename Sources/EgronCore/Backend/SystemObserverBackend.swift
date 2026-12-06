@@ -82,14 +82,21 @@ public actor SystemObserverBackend: FilterBackend {
 
     // MARK: - nettop process
 
-    private func launch() {
+    static func nettopProcess() -> Process {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/nettop")
         p.arguments = NettopParser.arguments
+        p.standardError = FileHandle.nullDevice
+        // nettop polls its input for key presses: at end of file (/dev/null) it spins on more than a core.
+        // A pipe that nothing is written to stays quiet for as long as the process object is kept.
+        p.standardInput = Pipe()
+        return p
+    }
+
+    private func launch() {
+        let p = Self.nettopProcess()
         let pipe = Pipe()
         p.standardOutput = pipe
-        p.standardError = FileHandle.nullDevice
-        p.standardInput = FileHandle.nullDevice
         do { try p.run() } catch {
             status.yield(.unavailable(reason: "Cannot run nettop: \(error.localizedDescription)"))
             scheduleRestart()

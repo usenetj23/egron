@@ -98,6 +98,10 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 - **Protection Health rows open the setting they describe.**
 - **The Network Monitor shows a host name** wherever one is known from reverse DNS.
 
+### Fixed
+
+- Monitoring only mode no longer keeps more than a processor core busy: `nettop` is given an idle input.
+
 ## [1.6.0] - 2026-12-05
 
 ### Added
