@@ -22,6 +22,9 @@ public final class AppModel {
     /// Named server lists (`AppModel+HostGroups.swift`).
     public internal(set) var hostGroups: [HostGroup] = [] { didSet { analysisRevision &+= 1 } }
     public internal(set) var portGroups: [PortGroup] = [] { didSet { analysisRevision &+= 1 } }
+    public internal(set) var schedules: [Schedule] = []
+    /// The profile a schedule switched on and that has not ended yet; nil outside every window.
+    var scheduledProfileID: UUID?
     /// Sections of the All Rules list (`AppModel+Separators.swift`). A switched off one takes its rules out of force.
     public internal(set) var ruleSeparators: [RuleSeparator] = [] {
         didSet {

@@ -132,6 +132,10 @@ struct ProfileDetailView: View {
         return Section {
             Toggle("Activate on these networks", isOn: Binding(get: { p.autoSwitch }, set: { v in edit { $0.autoSwitch = v } }))
             LabeledContent("Current network") { Text(currentNetworkText).foregroundStyle(.secondary) }
+            Picker("Schedule", selection: Binding(get: { p.scheduleID }, set: { id in edit { $0.scheduleID = id } })) {
+                Text("None").tag(UUID?.none)
+                ForEach(model.schedules) { Text($0.name).tag(Optional($0.id)) }
+            }
 
             Group {
                 ForEach(p.wifiNetworks, id: \.self) { name in

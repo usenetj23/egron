@@ -67,6 +67,7 @@ struct SidebarView: View {
                 }
                 row(.hostGroups, badge: model.hostGroups.count)
                 row(.portGroups, badge: model.portGroups.count)
+                row(.schedules, badge: model.schedules.count)
             }
         }
         .listStyle(.sidebar)

@@ -52,6 +52,8 @@ public struct Profile: Sendable, Codable, Hashable, Identifiable {
     public var enabledGroupIDs: Set<UUID>
     public var enabledBlocklistIDs: Set<UUID>
     public var sortOrder: Int
+    /// When set, the profile switches on while the schedule is open.
+    public var scheduleID: UUID?
 
     public init(id: UUID = UUID(), name: String, symbolName: String = "person.crop.circle", mode: OperatingMode = .alert,
                 incomingDefault: IncomingDefault = .allow, wifiNetworks: [String] = [],

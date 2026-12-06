@@ -147,6 +147,8 @@ extension AppModel {
                let separators = try? JSONDecoder().decode([RuleSeparator].self, from: Data(raw.utf8)) { ruleSeparators = separators }
             if let raw = try await store.setting(StoreKey.hostGroups),
                let groups = try? JSONDecoder().decode([HostGroup].self, from: Data(raw.utf8)) { hostGroups = groups }
+            if let raw = try await store.setting(StoreKey.schedules),
+               let found = try? JSONDecoder().decode([Schedule].self, from: Data(raw.utf8)) { schedules = found }
             if let raw = try await store.setting(StoreKey.portGroups),
                let groups = try? JSONDecoder().decode([PortGroup].self, from: Data(raw.utf8)) { portGroups = groups }
             if let raw = try await store.setting(StoreKey.separatorPlaces),
@@ -520,6 +522,7 @@ extension AppModel {
     /// Observable state is written only when it changed, so an idle second redraws nothing.
     func secondTick(_ n: Int) {
         let now = Date()
+        if n % 20 == 0 { applySchedules(at: now) }
         let dt = max(0.25, now.timeIntervalSince(lastTick))
         lastTick = now
         let inRate = accumulatedIn / dt, outRate = accumulatedOut / dt
