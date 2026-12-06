@@ -6,6 +6,9 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **Volume deviation.** Egron learns each app's own per-minute data volume and reports a minute far above it,
+  which catches backup storms and bulk uploads that a fixed threshold misses. On by default, with a switch in
+  Settings. The baseline stays on this Mac.
 - **Security alerts.** A new Alerts section finds beaconing, backdoor ports, port scans, upload spikes, cleartext
   protocols, watchlist countries, possible DNS tunnels, repeatedly retried blocks, generated domain names (DGA),
   statistical outliers (isolation forest) and threat-intelligence hits in the last 24 hours of Egron's own history,

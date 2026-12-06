@@ -186,6 +186,13 @@ public final class AppModel {
     @ObservationIgnored var presence = PresenceGate()
     /// (process, provider) pairs already reported as first AI contacts.
     public internal(set) var aiSeenContacts: Set<String> = []
+    /// Per-app EWMA volume baselines and the last minute bucket
+    /// already folded in; learned across housekeeping passes, persisted as JSON.
+    @ObservationIgnored var volumeBaselines: [String: TrafficBaseline] = [:]
+    @ObservationIgnored var baselineLastBucket: Int = 0
+    /// Apps whose current deviation episode already raised an alert, so a
+    /// sustained deviation alerts once, not once per minute.
+    @ObservationIgnored var volumeDeviationAlerted: Set<String> = []
     /// User-defined alert rules (Wiretap's customrules + Sigma imports). First match wins.
     public var customRules = CustomAlertRuleSet()
     /// Neighbouring devices from the system ARP/NDP tables (Wiretap's LAN map), refreshed by housekeeping.

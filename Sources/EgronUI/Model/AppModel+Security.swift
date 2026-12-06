@@ -69,6 +69,13 @@ extension AppModel {
             stickyAlerts[alert.id] = alert
         }
 
+        // Volume deviation: per-app EWMA baseline over completed minute buckets.
+        // Cheap when no minute completed; one alert per episode, kept in the
+        // 24-hour feed like the other one-shot findings.
+        for alert in updateVolumeBaselines(now: now) {
+            stickyAlerts[alert.id] = alert
+        }
+
         // Unattended egress: uploads inside a real idle window (nil idle = unknown, never guessed).
         if let idle = SystemIdleTime.seconds() {
             for hit in presence.observe(connections: window, idleSeconds: idle, at: now) where allowed(.unattendedEgress, hit.process) {
@@ -141,6 +148,78 @@ extension AppModel {
         if settings.autoLockdownOnCritical, !lockdown { setLockdown(true) }
         notifyThreats(fresh)
         dispatchWebhooks(for: fresh, now: now)
+    }
+
+    /// Most completed minutes replayed after a gap (sleep, quit, a disabled detector).
+    static let volumeCatchUpBuckets = 15
+    /// Baselines whose mean fell below this many bytes per minute are dropped.
+    static let volumeBaselineFloor = 1.0
+
+    /// Folds every newly completed minute bucket into the per-app EWMA volume
+    /// baselines and returns the deviation alerts raised since the
+    /// last pass. Upward deviations only; an app already alerted stays quiet
+    /// until its volume returns to normal — the episode memory is per-run.
+    func updateVolumeBaselines(now: Date) -> [SecurityAlert] {
+        guard settings.volumeBaselineEnabled else { return [] }
+        let step = TrafficResolution.minute.rawValue
+        let completed = TrafficLedger.bucketStart(now, .minute) - step
+        guard completed > baselineLastBucket else { return [] }
+        // Replay at most `volumeCatchUpBuckets` missing minutes: a long downtime should
+        // not drag the baselines through an hour of zeros the app never actually saw.
+        let from = max(baselineLastBucket + step, completed - (Self.volumeCatchUpBuckets - 1) * step)
+        var alerts: [SecurityAlert] = []
+        var t = from
+        while t <= completed {
+            let present = Set(ledger.bucketApps(.minute, start: t))
+            for appID in present.sorted() {
+                let cell = ledger.cell(.minute, start: t, appID: appID)
+                if let alert = foldVolume(appID, bucketStart: t, volume: Double(cell.bytesIn &+ cell.bytesOut)) {
+                    alerts.append(alert)
+                }
+            }
+            // Apps that already have a baseline and are absent this minute really
+            // moved zero — folding that in keeps the baseline honest.
+            for appID in volumeBaselines.keys.filter({ !present.contains($0) }).sorted() {
+                if let alert = foldVolume(appID, bucketStart: t, volume: 0) { alerts.append(alert) }
+            }
+            t += step
+        }
+        baselineLastBucket = completed
+        // An app idle long enough for its mean to fall below a byte has nothing left
+        // to learn from; dropping it keeps the map (and the persisted JSON) bounded.
+        volumeBaselines = volumeBaselines.filter { $0.value.mean >= Self.volumeBaselineFloor }
+        persistVolumeBaselines()
+        return alerts
+    }
+
+    /// Scores one completed minute against the app's pre-update baseline,
+    /// raises an alert when a new deviation episode starts, then folds the
+    /// minute into the baseline.
+    private func foldVolume(_ appID: String, bucketStart: Int, volume: Double) -> SecurityAlert? {
+        var baseline = volumeBaselines[appID] ?? TrafficBaseline()
+        var alert: SecurityAlert?
+        if let z = baseline.deviation(bytes: volume) {
+            if !volumeDeviationAlerted.contains(appID) {
+                volumeDeviationAlerted.insert(appID)
+                let name = ledger.apps[appID]?.name ?? appID
+                alert = SecurityAlert(kind: .volumeDeviation, severity: .warning,
+                    message: "Volume deviation: \(name) moved \(Formatting.bytes(UInt64(clamping: Int(volume)))) in one minute, \(String(format: "%.1f", z))σ above its own learned baseline (\(Formatting.bytes(UInt64(clamping: Int(baseline.mean)))))",
+                    entity: "app:\(name)", appNames: [name],
+                    occurredAt: Date(timeIntervalSince1970: TimeInterval(bucketStart + TrafficResolution.minute.rawValue)))
+            }
+        } else {
+            volumeDeviationAlerted.remove(appID)
+        }
+        baseline.observe(bytes: volume)
+        volumeBaselines[appID] = baseline
+        return alert
+    }
+
+    private func persistVolumeBaselines() {
+        let state = VolumeBaselineState(baselines: volumeBaselines, lastBucket: baselineLastBucket)
+        if let json = try? JSONEncoder().encode(state) {
+            persist(.setting(StoreKey.volumeBaselines, String(decoding: json, as: UTF8.self)))
+        }
     }
 
     /// Runs the macOS security checkup (Security/SecurityCheckup.swift) off the main

@@ -77,6 +77,9 @@ public struct AppSettings: Sendable, Codable, Hashable {
     /// Security alerts the user chose to ignore: detection kinds and hosts.
     public var alertsIgnoredKinds: [String] = []
     public var alertsIgnoredHosts: [String] = []
+    /// Learn per-app volume baselines (EWMA over minute buckets) and raise a
+    /// "volume deviation" finding when an app exceeds its own learned normal.
+    public var volumeBaselineEnabled: Bool = true
     /// Master switch for system notifications; the per-category switches below only apply while this is on.
     public var notificationsEnabled: Bool = true
     /// Notify when a connection prompt is waiting for an answer (Alert Mode off).
@@ -143,6 +146,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
              attackPatternAutoBlockEnabled, attackPatternAutoBlockTTLMinutes, autoLockdownOnCritical,
              webhookURL, webhookTelegramChatID
         case tripwireCanariesEnabled, tripwireCanaryLocation, honeyPortEnabled, spoofDetectionEnabled
+        case volumeBaselineEnabled
     }
 
     /// Tolerant decoding: keys added in later versions fall back to their defaults.
@@ -199,5 +203,6 @@ public struct AppSettings: Sendable, Codable, Hashable {
         tripwireCanaryLocation = (try? c.decodeIfPresent(CanaryLocation.self, forKey: .tripwireCanaryLocation)) ?? tripwireCanaryLocation
         honeyPortEnabled = try c.decodeIfPresent(Bool.self, forKey: .honeyPortEnabled) ?? honeyPortEnabled
         spoofDetectionEnabled = try c.decodeIfPresent(Bool.self, forKey: .spoofDetectionEnabled) ?? spoofDetectionEnabled
+        volumeBaselineEnabled = try c.decodeIfPresent(Bool.self, forKey: .volumeBaselineEnabled) ?? volumeBaselineEnabled
     }
 }

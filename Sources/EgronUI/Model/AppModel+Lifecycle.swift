@@ -121,6 +121,11 @@ extension AppModel {
                let keys = try? JSONDecoder().decode([String].self, from: Data(raw.utf8)) { aiSeenContacts = Set(keys) }
             if let raw = try await store.setting(StoreKey.handledCriticalAlerts),
                let handled = try? JSONDecoder().decode([String: Date].self, from: Data(raw.utf8)) { handledCriticals = handled }
+            if let raw = try await store.setting(StoreKey.volumeBaselines),
+               let state = try? JSONDecoder().decode(VolumeBaselineState.self, from: Data(raw.utf8)) {
+                volumeBaselines = state.baselines
+                baselineLastBucket = state.lastBucket
+            }
             if let raw = try await store.setting(StoreKey.customAlertRules) {
                 let (rules, _) = CustomAlertRuleJSON.importRules(raw)
                 customRules = CustomAlertRuleSet(rules)

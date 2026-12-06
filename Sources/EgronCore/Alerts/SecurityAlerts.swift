@@ -18,7 +18,7 @@ public enum SecurityAlertKind: String, Sendable, Codable, Hashable, CaseIterable
     case flowDrift, dualUse, shadowAI, aiSpike, unattendedEgress, custom
     // Attack-pattern families (Alerts/AttackPatterns.swift): the detector names
     // them separately so alerts and auto-block rules keep an honest label.
-    case connectionBurst, bruteForce, exfiltrationBurst
+    case connectionBurst, bruteForce, exfiltrationBurst, volumeDeviation
     // Tripwires (Security/Tripwire.swift) and local-network spoofing (Net/LanBaseline.swift).
     case canaryTampered, honeyPortProbe, arpSpoof, wifiTwin
 
@@ -39,13 +39,14 @@ public enum SecurityAlertKind: String, Sendable, Codable, Hashable, CaseIterable
         case .honeyPortProbe: "Honeyport Probe"
         case .arpSpoof: "ARP Spoofing"
         case .wifiTwin: "Wi-Fi Twin"
+        case .volumeDeviation: "Volume deviation"
         }
     }
 
     /// Whether this kind's `entity` names a remote host (Block/Ignore-host semantics) or a process.
     public var entityIsHost: Bool {
         switch self {
-        case .dualUse, .shadowAI, .aiSpike, .unattendedEgress, .flowDrift, .killchain: false
+        case .dualUse, .shadowAI, .aiSpike, .unattendedEgress, .flowDrift, .killchain, .volumeDeviation: false
         // A file path, a loopback sender, a LAN neighbour or a network name: blocking any
         // of them as a remote host would be wrong (blocking the gateway cuts the Mac off).
         case .canaryTampered, .honeyPortProbe, .arpSpoof, .wifiTwin: false
@@ -208,6 +209,14 @@ public enum SecurityAlertKind: String, Sendable, Codable, Hashable, CaseIterable
         the one Egron first saw. Mesh systems and extenders do this honestly; an "evil twin" that \
         copies a network name to intercept traffic does it too. If you have a single router, \
         forget the network and reconnect only when you can verify it.
+        """
+        case .volumeDeviation: """
+        This app moved far more data in one minute than it normally does. The baseline is learned
+        on this machine, from this app's own per-minute history (not from anyone else's numbers),
+        so it adapts to what the app usually does. Backups, syncs and video calls look like this
+        sometimes; an app uploading heavily on a schedule it has never had before does not. Check
+        what the app was doing and which destination it reached; if it repeats while the machine
+        sits idle, treat it seriously.
         """
         }
     }
@@ -434,31 +443,38 @@ public enum SecurityAlertEngine {
                 host, facts.conns, facts.last)
         }
 
-        // ML anomaly: a pure isolation forest over this machine's own recent
-        // flows (Wiretap iforest.py) — unsupervised, local, no baselines sent.
+        // ML anomaly: an isolation forest over this machine's own recent flows
+        // (Wiretap iforest.py), plus a robust modified z-score over the same
+        // eight-feature population (the half that needs no model). Either signal
+        // raises one alert; the message names whichever evidence fired.
         var vectors: [[Double]] = []
         var vectorHosts: [String] = []
         for c in connections where remote(c) {
-            let span = max(0, c.lastSeen.timeIntervalSince(c.firstSeen))
-            let meanInterval = span / Double(max(1, c.connectionCount - 1))
-            vectors.append([Double(c.endpoint.port),
-                            log1p(Double(c.bytesSent + c.bytesReceived)),
-                            log1p(Double(c.connectionCount)),
-                            log1p(meanInterval)])
+            vectors.append(FlowFeatures.extract(from: c).vector)
             vectorHosts.append(c.endpoint.displayHost)
         }
         if vectors.count >= mlMinFlows {
             var forest = IsolationForest(nTrees: 64, subsample: 256, seed: 0x5EED)
             _ = forest.fit(vectors)
-            var worst: [String: Double] = [:]
+            let population = AnomalyPopulation(vectors: vectors)
+            struct Evidence { var forest: Double?; var z: (feature: Int, score: Double)? }
+            var flagged: [String: Evidence] = [:]
             for (i, v) in vectors.enumerated() {
                 let s = forest.score(v)
-                if s >= mlScoreThreshold { worst[vectorHosts[i]] = max(worst[vectorHosts[i]] ?? 0, s) }
+                let z = population.worstDeviation(of: v)
+                guard s >= mlScoreThreshold || z != nil else { continue }
+                var e = flagged[vectorHosts[i]] ?? Evidence()
+                if s > (e.forest ?? 0) { e.forest = s }
+                if let z, e.z == nil || abs(z.score) > abs(e.z!.score) { e.z = z }
+                flagged[vectorHosts[i]] = e
             }
-            for (host, score) in worst where !ignoredKinds.contains(.mlAnomaly) {
+            for (host, e) in flagged where !ignoredKinds.contains(.mlAnomaly) {
+                var parts: [String] = []
+                if let f = e.forest { parts.append("forest score \(String(format: "%.2f", f))") }
+                if let z = e.z { parts.append("\(FlowFeatures.names[z.feature]) \(String(format: "%.1f", abs(z.score)))σ from the population") }
                 add(.mlAnomaly, .warning,
-                    "ML anomaly: flow to \(label(host)) differs from this machine's own pattern (score \(String(format: "%.2f", score)))",
-                    host, byHost[host]?.conns ?? [], now)
+                    "ML anomaly: flow to \(label(host)) differs from this machine's own pattern (\(parts.joined(separator: "; ")))",
+                    host, byHost[host]?.conns ?? [], byHost[host]?.last ?? now)
             }
         }
 

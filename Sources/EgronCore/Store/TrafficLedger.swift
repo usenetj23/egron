@@ -60,6 +60,17 @@ public struct TrafficLedger: Sendable {
 
     public mutating func registerApp(_ app: AppIdentity) { apps[app.id] = app }
 
+    /// Per-app cell for one bucket — zero-filled when the app had no traffic then.
+    public func cell(_ res: TrafficResolution, start: Int, appID: String) -> Cell {
+        tables[res]?[start]?[appID] ?? Cell()
+    }
+
+    /// App ids with a recorded row in one bucket.
+    public func bucketApps(_ res: TrafficResolution, start: Int) -> [String] {
+        guard let byApp = tables[res]?[start] else { return [] }
+        return Array(byApp.keys)
+    }
+
     /// Loads persisted rows (not marked dirty).
     public mutating func load(rows: [Row]) {
         for r in rows { add(r.cell, res: r.resolution, start: r.bucketStart, appID: r.appID, markDirty: false) }

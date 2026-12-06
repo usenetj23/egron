@@ -72,7 +72,7 @@ struct AttackPatternSection: View {
     var body: some View {
         Section {
             LabeledContent("Detectors") {
-                Text("Port scan, connection burst, credential guessing, exfiltration burst")
+                Text("Port scan, connection burst, credential guessing, exfiltration burst, volume deviation")
                     .font(.caption).foregroundStyle(.secondary)
             }
             Toggle("Automatically block confirmed patterns", isOn: model.setting(\.attackPatternAutoBlockEnabled))
@@ -85,6 +85,7 @@ struct AttackPatternSection: View {
                                        }),
                         in: 1...1440, step: 5)
             }
+            Toggle("Learn per-app volume baselines", isOn: model.setting(\.volumeBaselineEnabled))
         } header: {
             Text("Attack Patterns")
         }
