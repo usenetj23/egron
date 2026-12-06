@@ -99,6 +99,7 @@ private struct MonitorGroupingPicker: View {
 
 private struct MonitorFiltersMenu: View {
     @Environment(AppModel.self) private var model
+    @State private var showAdvanced = false
 
     /// Countries seen in the shown range, with a flag character in front of the name.
     private var countryChoices: [(code: String, title: String)] {
@@ -145,6 +146,10 @@ private struct MonitorFiltersMenu: View {
                     }
                 }
             }
+            Button("Advanced Filters…", systemImage: "slider.horizontal.3") {
+                if model.monitorFilter.conditions.isEmpty { model.monitorFilter.conditions = [MonitorCondition()] }
+                showAdvanced = true
+            }
             Divider()
             Button("Reset Filters") { model.monitorFilter = MonitorFilter() }.disabled(!model.monitorFilter.isActive)
         } label: {
@@ -152,6 +157,7 @@ private struct MonitorFiltersMenu: View {
         }
         .help("Filter connections")
         .accessibilityLabel(model.monitorFilter.isActive ? "Filters, active" : "Filters")
+        .popover(isPresented: $showAdvanced, arrowEdge: .bottom) { MonitorConditionsEditor().environment(model) }
     }
 }
 
@@ -216,7 +222,45 @@ enum FilterSummary {
         if f.liveOnly { parts.append("Live Only") }
         if f.direction != .all { parts.append(f.direction.title) }
         if !f.transports.isEmpty { parts.append(f.transports.map(\.title).sorted().joined(separator: ", ")) }
+        for condition in f.conditions where !condition.isEmpty { parts.append(condition.summary) }
         if !f.countries.isEmpty { parts.append(f.countries.sorted().map { "\(CountryFlagText.emoji($0)) \($0)" }.joined(separator: " ")) }
         return parts.joined(separator: ", ")
+    }
+}
+
+/// Builds conditions such as "Application is Zen", "Port is https or http", "Country is not PL".
+private struct MonitorConditionsEditor: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            Text("Show connections where").font(.headline)
+            ForEach($model.monitorFilter.conditions) { $condition in
+                HStack(spacing: Theme.Spacing.s) {
+                    Picker("Field", selection: $condition.field) {
+                        ForEach(MonitorCondition.Field.allCases) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden().frame(width: 120)
+                    Picker("Operator", selection: $condition.isNegated) {
+                        Text("is").tag(false)
+                        Text("is not").tag(true)
+                    }
+                    .labelsHidden().frame(width: 80)
+                    TextField("Value", text: $condition.text, prompt: Text(condition.field.example))
+                        .textFieldStyle(.roundedBorder).frame(width: 220)
+                    Button { model.monitorFilter.conditions.removeAll { $0.id == condition.id } } label: { Image(systemName: "minus.circle") }
+                        .buttonStyle(.borderless).help("Remove this condition")
+                }
+            }
+            HStack {
+                Button("Add Condition", systemImage: "plus") { model.monitorFilter.conditions.append(MonitorCondition()) }
+                Spacer()
+                Button("Clear") { model.monitorFilter.conditions = [] }
+                    .disabled(model.monitorFilter.conditions.isEmpty)
+            }
+        }
+        .padding(Theme.Spacing.m)
+        .frame(width: 480)
     }
 }

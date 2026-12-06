@@ -121,10 +121,16 @@ public struct MonitorFilter: Equatable, Sendable {
     public var transports: Set<TransportProtocol> = []
     /// Country codes to show, empty for all.
     public var countries: Set<String> = []
+    /// Conditions built by the person, all of which apply.
+    public var conditions: [MonitorCondition] = []
 
     public init() {}
 
-    public var isActive: Bool { self != MonitorFilter() }
+    public var isActive: Bool {
+        var plain = self
+        plain.conditions = conditions.filter { !$0.isEmpty }
+        return plain != MonitorFilter()
+    }
 
     public func accepts(_ c: Connection) -> Bool {
         switch decision {
@@ -141,6 +147,7 @@ public struct MonitorFilter: Equatable, Sendable {
         }
         if !transports.isEmpty && !transports.contains(c.endpoint.transport) { return false }
         if !countries.isEmpty && !countries.contains(c.endpoint.geo?.countryCode ?? "??") { return false }
+        for condition in conditions where !condition.accepts(c) { return false }
         return true
     }
 }

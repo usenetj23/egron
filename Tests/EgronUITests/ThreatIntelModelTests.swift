@@ -95,4 +95,33 @@ import EgronCore
         #expect(filter.accepts(us) && !filter.accepts(pl))
         #expect(CountryFlagText.emoji("pl") == "🇵🇱")
     }
+
+    @Test func conditionsCombineValuesAsAlternativesAndConditionsAsAll() {
+        let web = T.flow(T.slack, host: "a.example", ip: "203.0.113.1", port: 443)
+        let plain = T.flow(T.slack, host: "b.example", ip: "203.0.113.2", cc: "PL", country: "Poland", port: 80)
+        let ssh = T.flow(T.browser, host: "c.example", ip: "203.0.113.3", port: 22)
+        var filter = MonitorFilter()
+        filter.conditions = [MonitorCondition(field: .port, text: "https, http")]
+        #expect(filter.accepts(web) && filter.accepts(plain) && !filter.accepts(ssh))
+        filter.conditions.append(MonitorCondition(field: .country, isNegated: true, text: "PL"))
+        #expect(filter.accepts(web) && !filter.accepts(plain), "port is https or http, country is not PL")
+        filter.conditions.append(MonitorCondition(field: .application, text: "slack"))
+        #expect(filter.accepts(web) && !filter.accepts(ssh))
+    }
+
+    @Test func anEmptyConditionFiltersNothingAndIsNotActive() {
+        var filter = MonitorFilter()
+        filter.conditions = [MonitorCondition()]
+        #expect(!filter.isActive)
+        #expect(filter.accepts(T.flow(T.slack, host: "a.example", ip: "203.0.113.1")))
+    }
+
+    @Test func portsAcceptNumbersRangesAndNames() {
+        let c = T.flow(T.slack, host: "a.example", ip: "203.0.113.1", port: 8080)
+        #expect(MonitorCondition(field: .port, text: "8000-8100").accepts(c))
+        #expect(MonitorCondition(field: .port, text: "8080").accepts(c))
+        #expect(!MonitorCondition(field: .port, text: "https").accepts(c))
+        #expect(MonitorCondition(field: .port, isNegated: true, text: "https").accepts(c))
+    }
 }
+
