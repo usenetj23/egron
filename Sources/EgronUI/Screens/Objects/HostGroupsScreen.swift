@@ -1,30 +1,21 @@
 import SwiftUI
 import EgronCore
 
-/// Host groups: names on the left, the chosen group's entries on the right. Changes are saved as they are made.
-struct HostGroupsSheet: View {
+/// Host groups under Objects: names on the left, the chosen group's entries on the right. Changes are saved as they are made.
+struct HostGroupsScreen: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    var initialSelection: UUID?
     @State private var selectedID: UUID?
     @State private var pendingDelete: HostGroup?
 
     var body: some View {
-        VStack(spacing: 0) {
-            HStack(spacing: 0) {
-                sidebar.frame(width: 210)
-                Divider()
-                detail.frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+        HStack(spacing: 0) {
+            sidebar.frame(width: 240)
             Divider()
-            HStack {
-                Spacer()
-                Button("Done") { dismiss() }.keyboardShortcut(.cancelAction)
-            }
-            .padding(Theme.Spacing.m)
+            detail.frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-        .frame(width: 760, height: 500)
-        .onAppear { if selectedID == nil { selectedID = initialSelection ?? model.hostGroups.first?.id } }
+        .navigationTitle(Route.hostGroups.title)
+        .navigationSubtitle("\(model.hostGroups.count) \(model.hostGroups.count == 1 ? "group" : "groups")")
+        .onAppear { if selectedID == nil { selectedID = model.hostGroups.first?.id } }
         .confirmationDialog(pendingDelete.map { "Delete the group “\($0.name)”?" } ?? "",
                             isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                             titleVisibility: .visible, presenting: pendingDelete) { group in

@@ -64,6 +64,7 @@ struct RouteContent: View {
         case .alerts: AlertsScreen()
         case .rules: RulesScreen()
         case .applications: ApplicationsScreen()
+        case .hostGroups: HostGroupsScreen()
         case .profiles: ProfilesScreen()
         case .blocklists: BlocklistsScreen()
         case .services: ServicesScreen()

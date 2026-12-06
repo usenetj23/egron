@@ -4,7 +4,6 @@ import EgronCore
 /// Create or edit a rule on a local `RuleDraft`; nothing touches the rule store until Save (`commitRuleEditor`).
 struct RuleEditorSheet: View {
     @Environment(AppModel.self) private var model
-    @State private var showsHostGroups = false
     @State private var draft: RuleDraft
     @State private var showAppGroups = false
     @State private var namingGroup = false
@@ -43,7 +42,6 @@ struct RuleEditorSheet: View {
         }
         .frame(minWidth: 560, idealWidth: 620, minHeight: 560, idealHeight: 760)
         // On the whole editor: both buttons that open it must work, whichever sections are showing.
-        .sheet(isPresented: $showsHostGroups) { HostGroupsSheet() }
     }
 
     private var header: some View {
@@ -83,7 +81,6 @@ struct RuleEditorSheet: View {
                 Text("No application group").tag(UUID?.none)
                 ForEach(model.appGroups) { Text($0.name).tag(Optional($0.id)) }
             }
-            Button("Edit Host Groups…") { showsHostGroups = true }
         }
     }
 
@@ -215,8 +212,7 @@ struct RuleEditorSheet: View {
                     Text("None").tag(UUID?.none)
                     ForEach(model.hostGroups) { Text($0.name).tag(Optional($0.id)) }
                 }
-                Button("Edit Host Groups…") { showsHostGroups = true }
-            } else if draft.serverKind != .any {
+                } else if draft.serverKind != .any {
                 TextField("Server value", text: $draft.serverText, prompt: Text(serverPrompt))
                     .font(.egMono)
                     .autocorrectionDisabled()

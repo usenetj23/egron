@@ -21,11 +21,9 @@ struct SidebarView: View {
     @State private var groupToDelete: RuleGroup?
     @State private var dropTarget: UUID?
     @State private var editedAppGroup: EditedAppGroup?
-    @State private var editedHostGroup: EditedHostGroup?
     @AppStorage("egron.sidebar.appGroupsExpanded") private var appGroupsExpanded = true
 
     private struct EditedAppGroup: Identifiable { let id: UUID }
-    private struct EditedHostGroup: Identifiable { let id: UUID }
     /// Whether the rule sub-list under the Rules entry is expanded. View preference, so it
     /// lives in @AppStorage like the other view-state toggles — never in the rule store.
     @AppStorage("egron.sidebar.rulesGroupsExpanded") private var rulesGroupsExpanded = true
@@ -58,20 +56,21 @@ struct SidebarView: View {
                 rulesRow
                 if model.route == .rules, rulesGroupsExpanded {
                     rulesSubList
-                    hostGroupsSubList
                 }
+                row(.profiles)
+                row(.blocklists)
+            }
+            Section("Objects") {
                 applicationsRow
                 if model.route == .applications, appGroupsExpanded {
                     applicationsSubList
                 }
-                row(.profiles)
-                row(.blocklists)
+                row(.hostGroups, badge: model.hostGroups.count)
             }
         }
         .listStyle(.sidebar)
         .safeAreaInset(edge: .bottom, spacing: 0) { SidebarFooter() }
         .sheet(item: $editedAppGroup) { ApplicationGroupsSheet(initialSelection: $0.id) }
-        .sheet(item: $editedHostGroup) { HostGroupsSheet(initialSelection: $0.id) }
         .alert(groupPrompt?.title ?? "",
                isPresented: Binding(get: { groupPrompt != nil }, set: { if !$0 { groupPrompt = nil } }),
                presenting: groupPrompt) { prompt in
@@ -230,38 +229,6 @@ struct SidebarView: View {
 
         Button { if model.requirePro(.appGroups) { beginGroupPrompt(.newAppGroup) } } label: {
             Label("New Application Group", systemImage: "plus").font(.callout)
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(.secondary)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.leading, subListIndent)
-    }
-
-    // MARK: - Host groups
-
-    /// Under Rules, since only rules use them. A group opens for editing; it does not narrow the list.
-    @ViewBuilder
-    private var hostGroupsSubList: some View {
-        Text("Host Groups").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            .padding(.leading, subListIndent)
-        ForEach(model.hostGroups) { group in
-            Button { editedHostGroup = EditedHostGroup(id: group.id) } label: {
-                Label {
-                    HStack {
-                        Text(group.name).lineLimit(1)
-                        Spacer(minLength: 4)
-                        countText(group.entries.count)
-                    }
-                } icon: {
-                    Image(systemName: "server.rack")
-                }
-                .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .padding(.leading, subListIndent)
-        }
-        Button { editedHostGroup = EditedHostGroup(id: model.addHostGroup(name: "New Group").id) } label: {
-            Label("New Host Group", systemImage: "plus").font(.callout)
         }
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)

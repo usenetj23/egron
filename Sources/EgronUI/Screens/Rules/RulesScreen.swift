@@ -46,7 +46,6 @@ struct RulesScreen: View {
     @State var scrollTarget: UUID?
     /// Set while asking to switch to top to bottom: how many recorded connections would be decided differently.
     @State var topToBottomChange: Int?
-    @State var showsHostGroups = false
 
     struct DeleteRequest: Identifiable {
         let id = UUID()
@@ -196,7 +195,6 @@ struct RulesScreen: View {
         } message: { changed in
             Text("The first rule from the top that matches will decide. Recorded connections that would be decided differently: \(changed) of \(model.connections.count).")
         }
-        .sheet(isPresented: $showsHostGroups) { HostGroupsSheet() }
         .alert("Import Finished", isPresented: Binding(get: { importResult != nil }, set: { if !$0 { importResult = nil } })) {
             Button("OK", role: .cancel) {}
         } message: { Text(importResult ?? "") }
@@ -378,7 +376,6 @@ struct RulesScreen: View {
                     .disabled(!offersSeparators || model.ruleSeparators.contains { $0.automatic == kind })
                 }
                 Divider()
-                Button("Host Groups…", systemImage: "server.rack") { showsHostGroups = true }
                 Button("Add Catch-All Rule", systemImage: "stop.circle") {
                     if let r = model.addCatchAllRule() { reveal(r.id) }
                 }

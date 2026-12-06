@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The app's sections. `AppModel.route` decides what the main window shows.
 public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
-    case networkMonitor, traffic, map, alerts, rules, applications, profiles, blocklists, services, trackers, detections, localServices
+    case networkMonitor, traffic, map, alerts, rules, applications, hostGroups, profiles, blocklists, services, trackers, detections, localServices
 
     public var id: String { rawValue }
 
@@ -14,6 +14,7 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .alerts: "Alerts"
         case .rules: "Rules"
         case .applications: "Applications"
+        case .hostGroups: "Host Groups"
         case .profiles: "Profiles"
         case .blocklists: "Blocklists"
         case .services: "Services"
@@ -31,6 +32,7 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .alerts: "bell.badge"
         case .rules: "list.bullet.rectangle"
         case .applications: "square.grid.2x2"
+        case .hostGroups: "rectangle.3.group"
         case .profiles: "person.crop.circle"
         case .blocklists: "shield.lefthalf.filled"
         case .services: "nosign"
@@ -43,7 +45,8 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
     public var section: String {
         switch self {
         case .networkMonitor, .traffic, .map, .alerts, .trackers, .detections, .localServices: "Monitor"
-        case .rules, .applications, .profiles, .blocklists, .services: "Firewall"
+        case .applications, .hostGroups: "Objects"
+        case .rules, .profiles, .blocklists, .services: "Firewall"
         }
     }
 
@@ -64,10 +67,11 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
     public var shortcutKey: KeyEquivalent? {
         switch self {
         case .networkMonitor: "1"; case .traffic: "2"; case .map: "3"; case .rules: "4"
-        case .applications: "5"; case .profiles: "6"; case .blocklists: "7"; case .alerts: "9"; case .trackers: "8"; case .services: "0"; case .detections, .localServices: nil
+        case .applications: "5"; case .profiles: "6"; case .blocklists: "7"; case .alerts: "9"; case .trackers: "8"; case .services: "0"; case .detections, .localServices, .hostGroups: nil
         }
     }
 
     public static let monitorRoutes: [Route] = [.networkMonitor, .traffic, .map, .alerts, .detections, .trackers, .localServices]
-    public static let firewallRoutes: [Route] = [.rules, .applications, .profiles, .blocklists, .services]
+    public static let objectRoutes: [Route] = [.applications, .hostGroups]
+    public static let firewallRoutes: [Route] = [.rules, .profiles, .blocklists, .services]
 }
