@@ -15,3 +15,6 @@ xcuserdata/
 
 # Local signing overrides
 App/Local.xcconfig
+
+# Rust tooling
+scripts/build-trackers/target/
