@@ -6,6 +6,10 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **Services screen.** Block whole services (remote access, VPNs, social networks, messengers, AI assistants,
+  encrypted DNS, file sharing, cryptocurrency) with one switch each. It adds ordinary rules to a Blocked Services
+  group, denies the service's installed app, and shows allow rules that still let it through.
+- **More list presets:** Tor exit nodes, Feodo Tracker botnet servers and HaGeZi's DoH, VPN and proxy bypass list.
 - **More statistics on Traffic.** Top downloading and top uploading applications, allowed and blocked connections
   over time, and the domains each browser loaded from.
 - **More browsers recognized** (Zen, Orion, LibreWolf, Waterfox, Tor Browser), so browser only blocklists now apply

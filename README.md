@@ -41,6 +41,7 @@ The firewall is free: monitoring, alerts, rules, blocking and tracker protection
 - **Alerts**: in Alert mode, connections no rule covers are held until you allow or deny them (once, for 15 minutes, an hour or a day, until the app quits, or permanently). The prompt shows who operates the network, the host name, a known tracker behind it, a suggestion learned on your Mac from your own rules, and, if you set up a model, its explanation.
 - **Rules**: match by app, app group, host, domain, IP range, port, protocol, direction and interface. Precedence is deterministic: the most specific rule wins. See [docs/RULES.md](docs/RULES.md).
 - **Connection Log**: every connection as it was decided, kept as long as your history (at most 200,000 entries), with filters you can save, details and CSV export (Pro in the official app).
+- **Services**: block TeamViewer, AnyDesk, VPNs, social networks, messengers, AI assistants, encrypted DNS and more with one switch each. The list is built in, so blocking downloads nothing; for Tor exit nodes and malicious addresses there are online lists under Blocklists.
 - **Packet Captures**: record packets with the system's `tcpdump` (macOS asks for an administrator password), filtered by interface, protocol, host and port, and read the conversations and payload signals in Egron. The files stay on your Mac.
 - **Tidy Up**: finds redundant rules, rules that never match, and rules for apps that are no longer installed.
 - **Known Trackers**: a built-in list of analytics, advertising and crash reporting servers, on from the first run.
@@ -180,7 +181,7 @@ Egron is maintained by one developer. Buying [Egron Pro](https://getegron.com) i
 ## Credits
 
 - IP geolocation by [DB-IP](https://db-ip.com) (CC BY 4.0)
-- Optional list presets: [CERT Polska](https://cert.pl) domains, [HaGeZi](https://github.com/hagezi/dns-blocklists) (GPL-3.0), [KADhosts](https://github.com/FiltersHeroes/KADhosts)
+- Optional list presets: [CERT Polska](https://cert.pl) domains, [HaGeZi](https://github.com/hagezi/dns-blocklists) (GPL-3.0), [KADhosts](https://github.com/FiltersHeroes/KADhosts), [Tor Project](https://check.torproject.org) exit nodes, [Feodo Tracker](https://feodotracker.abuse.ch) (CC0)
 - Map outlines from [Natural Earth](https://www.naturalearthdata.com) 1:110m and 1:50m (public domain)
 - [Public Suffix List](https://publicsuffix.org) (MPL 2.0, unmodified)
 - Country flags from [flag-icons](https://github.com/lipis/flag-icons) 7.2.3 (MIT), drawn to PNG by `scripts/render-flags.swift`

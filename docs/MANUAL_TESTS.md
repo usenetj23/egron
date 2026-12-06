@@ -48,6 +48,12 @@ installed in `/Applications`, after Diagnostics passes.
 - [ ] Sites by Browser lists domains for each browser that was used; without the filter extension many connections
       only have an address.
 
+## Blocked services (needs a signed build with the filter extension)
+
+- [ ] Blocking a service in Services stops its site in a browser and its app; unblocking restores both.
+- [ ] A narrower allow rule is reported on the service's row.
+- [ ] Subscribing to Tor exit nodes loads addresses.
+
 ## Connection log
 
 - [ ] Window > Connection Log lists new connections while open; with Live off the list stays still.

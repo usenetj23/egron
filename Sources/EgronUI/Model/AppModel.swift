@@ -330,6 +330,8 @@ public final class AppModel {
     @ObservationIgnored let alertQueue: (any AlertQueueing)?
     @ObservationIgnored let store: Store
     @ObservationIgnored var appInstalled: @Sendable (AppRef) -> Bool = RuleAnalyzer.defaultAppInstalled
+    /// The installed application with a bundle identifier, for service blocking.
+    @ObservationIgnored var installedServiceApp: (String) -> AppRef? = AppModel.defaultInstalledApp
     @ObservationIgnored var flows: [String: Connection] = [:]
     @ObservationIgnored var dirtyFlowIDs: Set<String> = []
     @ObservationIgnored var dirtyRuleIDs: Set<UUID> = []

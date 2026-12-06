@@ -57,6 +57,11 @@ Trackers report's per-app switch adds ordinary deny rules (`App → any server i
 blocklist and an any-app exception for the same domain. A host exception (what "Allow Exception" creates) is more
 specific than the domain, so it still lets that one host through, and a priority rule beats them.
 
+The Services screen adds deny rules (any app → a service's domain or host, and the service's installed app → any
+server, outgoing) to the "Blocked Services" group (`ServiceCatalog.groupID`), with stable identifiers. They are ordinary
+rules: because the server is compared first, they beat an app's `→ any server` allow, while an allow rule naming one of
+the service's hosts for one app still wins. The screen counts such rules.
+
 ## 4. Apple Services
 `AppMatcher.appleServices` matches macOS background services (`AppleServices.contains`, EgronCore/Models/AppleServices.swift):
 the code signature validates as Apple system software (`CodeSigning.Kind.appleSystem`) **and** the executable is under
