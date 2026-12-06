@@ -79,9 +79,17 @@ struct RuleInspector: View {
                 LabeledContent("Port and protocol", value: RuleText.port(rule.condition))
                 LabeledContent("Direction", value: rule.condition.direction.accessibilityTitle)
                 LabeledContent("Interface", value: rule.condition.interface.displayTitle)
-                if let geo = rule.condition.geo.phrase {
-                    LabeledContent("Location", value: geo)
-                    Text(GeoMatcher.notEnforcedNote).font(.caption).foregroundStyle(Theme.denied)
+                if rule.condition.geo != .any {
+                    LabeledContent(rule.condition.geo.isExclusion ? "Every country except" : "Countries") {
+                        VStack(alignment: .trailing, spacing: 2) {
+                            ForEach(rule.condition.geo.codes, id: \.self) { code in
+                                HStack(spacing: Theme.Spacing.xs) {
+                                    CountryFlagImage(code: code, width: 16)
+                                    Text(CountryCatalog.name(of: code))
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

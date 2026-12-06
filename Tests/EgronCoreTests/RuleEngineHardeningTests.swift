@@ -56,20 +56,21 @@ import Testing
 
     // MARK: - Geo conditions
 
-    /// The app's evaluator has no country lookup, like the filter extension, so both reach the same verdict.
+    /// Without a database neither side matches a location rule; with the same database both reach the same verdict.
     @Test func geoConditionVerdictMatchesTheFilter() {
         var rule = Fx.rule(.deny)
-        rule.condition.geo = .countries(["CN"])
+        rule.condition.geo = .countries(["US"])
         let config = FilterConfiguration(rules: [rule], groups: [Fx.group], profile: Fx.profileAll, mode: .silentAllow)
-        let app = CachedRuleEvaluator().evaluate(Fx.req(), configuration: config, now: Fx.t0)
-        let filter = RuleEngine(config).evaluate(Fx.req(), now: Fx.t0)
-        #expect(app == filter)
-        #expect(filter.action == .allow)
-    }
+        #expect(CachedRuleEvaluator().evaluate(Fx.req(), configuration: config, now: Fx.t0)
+                == RuleEngine(config).evaluate(Fx.req(), now: Fx.t0))
 
-    @Test func geoNoteHasNoBannedPunctuation() {
-        let banned: Set<Character> = ["\u{2014}", "\u{2013}", "\u{00B7}", "\u{2022}"]
-        #expect(!GeoMatcher.notEnforcedNote.contains { banned.contains($0) })
+        let countries = CountryDatabaseStore(contentsOf: GeoIPTests.countryDB)
+        let lookup: @Sendable (String) -> String? = { countries.countryCode(ip: $0) }
+        let request = Fx.req(ip: "8.8.8.8")
+        let app = CachedRuleEvaluator(countryLookup: lookup).evaluate(request, configuration: config, now: Fx.t0)
+        let filter = RuleEngine(config, countryLookup: lookup).evaluate(request, now: Fx.t0)
+        #expect(app == filter)
+        #expect(filter.action == .deny)
     }
 
     // MARK: - Subscription schedule

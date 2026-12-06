@@ -3,6 +3,12 @@ import Foundation
 /// DB-IP City Lite (CC BY 4.0): a free city-level database published on the first of every month as
 /// `dbip-city-lite-YYYY-MM.mmdb.gz`. Egron fetches it only when the user asks, or monthly when they turned that on.
 public enum CityDatabase {
+    /// DB-IP publishes both levels the same way. The country one is small enough to hand to the filter extension.
+    public enum Edition: String, Sendable {
+        case city, country
+        public var fileName: String { "dbip-\(rawValue)-lite.mmdb" }
+    }
+
     /// Installed under this name in the user GeoIP folder, replacing the previous month's.
     public static let fileName = "dbip-city-lite.mmdb"
     public static let host = "download.db-ip.com"
@@ -15,8 +21,8 @@ public enum CityDatabase {
         return String(format: "%04d-%02d", c.year ?? 1970, c.month ?? 1)
     }
 
-    public static func url(month: String) -> URL {
-        URL(string: "https://\(host)/free/dbip-city-lite-\(month).mmdb.gz")!
+    public static func url(month: String, edition: Edition = .city) -> URL {
+        URL(string: "https://\(host)/free/dbip-\(edition.rawValue)-lite-\(month).mmdb.gz")!
     }
 
     /// The months to try, newest first: this month's file appears some hours into the first day.
@@ -49,28 +55,28 @@ public enum CityDatabase {
     /// Downloads the newest release (this month, else last month), unpacks it, checks it is a readable city
     /// database and moves it into `folder` as `fileName`. Returns the installed file and its release month. Pass `onlyMonth` to fetch
     /// one release and nothing older (a monthly update must not re-download the release already installed).
-    public static func download(into folder: URL, now: Date = Date(), onlyMonth: String? = nil,
+    public static func download(into folder: URL, edition: Edition = .city, now: Date = Date(), onlyMonth: String? = nil,
                                 progress: @escaping @Sendable (Double) -> Void = { _ in }) async throws -> (url: URL, month: String) {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let months = onlyMonth.map { [$0] } ?? candidateMonths(now: now)
         for month in months {
-            let (archive, status) = try await fetch(url(month: month), progress: progress)
+            let (archive, status) = try await fetch(url(month: month, edition: edition), progress: progress)
             defer { try? FileManager.default.removeItem(at: archive) }
             if status == 404 { continue }
             guard (200..<300).contains(status) else { throw Failure.http(status) }
-            return (try install(archive: archive, into: folder), month)
+            return (try install(archive: archive, into: folder, edition: edition), month)
         }
         throw Failure.notPublished
     }
 
     /// Unpacks a downloaded `.mmdb.gz`, validates it and atomically replaces `folder/fileName`.
-    public static func install(archive: URL, into folder: URL) throws -> URL {
-        let staging = folder.appendingPathComponent(".\(fileName).\(UUID().uuidString).partial")
+    public static func install(archive: URL, into folder: URL, edition: Edition = .city) throws -> URL {
+        let staging = folder.appendingPathComponent(".\(edition.fileName).\(UUID().uuidString).partial")
         defer { try? FileManager.default.removeItem(at: staging) }
         try Gunzip.decompress(archive, to: staging)
         let type = try MMDBReader(url: staging).metadata.databaseType
-        guard type.localizedCaseInsensitiveContains("city") else { throw Failure.notCityLevel(type) }
-        let target = folder.appendingPathComponent(fileName)
+        guard type.localizedCaseInsensitiveContains(edition.rawValue) else { throw Failure.notCityLevel(type) }
+        let target = folder.appendingPathComponent(edition.fileName)
         if FileManager.default.fileExists(atPath: target.path) {
             _ = try FileManager.default.replaceItemAt(target, withItemAt: staging)
         } else {

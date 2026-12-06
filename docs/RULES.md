@@ -90,12 +90,13 @@ Incoming: the active profile's incoming default (deny if there is no profile). F
 (geo counts among the non-wildcard extras in section 2's specificity order), so `Allow Slack → any server in RU` cannot
 leak to non-Russian addresses while `Allow any app → any server` still wins elsewhere.
 
-Country lookup happens in the **app**, against an offline GeoIP database injected as a closure
-(`CachedRuleEvaluator.countryLookup`); nothing is sent to a third party to evaluate geo rules. The system **filter extension
-carries no GeoIP database**: there a geo condition never matches, so geo rules are *fail-inert* inside the extension and only
-affect the app-side evaluation. A rule that must enforce geographically everywhere belongs in the extension's own scope.
+The filter extension and the app evaluate the condition with the same offline country database (DB-IP Country
+Lite or the user's own): the app hands it to the extension over XPC and the extension keeps its own copy, so rules
+apply with the app closed. Local network addresses have no country, so neither form of the condition catches them.
+Until the extension has received a database, a geo condition matches nothing. Nothing is sent to a third party to
+evaluate a rule.
 
-Country codes are validated in the rule editor (`RuleDraft.build` rejects unknown codes); the engine does not silently
+Countries are picked from a list in the rule editor; the engine does not silently
 normalize or drop them.
 
 ## Note on the design artboards

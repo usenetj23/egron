@@ -246,13 +246,9 @@ struct RuleEditorSheet: View {
         }
     }
 
-    /// Geographic scope of the rule (Argus-style “rules by country”). Country codes are
-    /// ISO 3166-1 alpha-2. The filter extension ships no geo database yet, so geo conditions
-    /// never match, in the filter and in the app alike; the section says so.
+    /// Geographic scope of the rule, decided by the country database.
     private var geoSection: some View {
         Section("Location") {
-            Text(GeoMatcher.notEnforcedNote)
-                .font(.caption).foregroundStyle(Theme.denied)
             Picker("Applies to", selection: $draft.geoKind) {
                 Text("Any country").tag(RuleDraft.GeoKind.any)
                 Text("These countries").tag(RuleDraft.GeoKind.countries)
@@ -261,15 +257,7 @@ struct RuleEditorSheet: View {
             .pickerStyle(.segmented)
 
             if draft.geoKind != .any {
-                TextField("Country codes", text: $draft.geoText, prompt: Text("PL, US, DE"))
-                    .font(.egMono)
-                    .autocorrectionDisabled()
-                    .textCase(.uppercase)
-
-                Text(draft.geoKind == .countries
-                     ? "The rule only matches connections to servers located in these countries."
-                     : "The rule matches connections to servers located anywhere except these countries.")
-                    .font(.caption).foregroundStyle(.secondary)
+                CountryPicker(selected: draft.geoCodes) { draft.toggleCountry($0) }
             }
         }
     }

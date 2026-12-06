@@ -212,10 +212,11 @@ public enum GeoMatcher: Sendable, Hashable, Codable {
     case countries([String])
     case except([String])
 
-    /// Shown wherever a geo condition is edited or displayed. The filter extension has no geo database, so a
-    /// condition other than `.any` never matches there, and the app evaluates it the same way.
-    public static let notEnforcedNote =
-        "Location conditions are not enforced by the filter yet. A rule with a location condition matches no connection until they are."
+    public var codes: [String] {
+        switch self { case .any: []; case .countries(let list), .except(let list): list }
+    }
+
+    public var isExclusion: Bool { if case .except = self { true } else { false } }
 
     /// Phrase for rule titles and the rule list: “from PL, DE” / “except CN”.
     public var phrase: String? {

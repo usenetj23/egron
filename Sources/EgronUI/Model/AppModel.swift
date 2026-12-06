@@ -149,6 +149,18 @@ public final class AppModel {
     @ObservationIgnored var geoLibrary: GeoIPLibrary?
     @ObservationIgnored var cityDownload: Task<Void, Never>?
     @ObservationIgnored var lastCityUpdateCheck: Date?
+    @ObservationIgnored var lastCountryUpdateCheck: Date?
+    @ObservationIgnored var countryDownload: Task<Void, Never>?
+    /// Downloads this month's (or, with no month, the newest) country database into the folder. Replaced in tests.
+    @ObservationIgnored var fetchCountryDatabase: @Sendable (URL, String?) async throws -> Void = { folder, month in
+        _ = try await CityDatabase.download(into: folder, edition: .country, onlyMonth: month)
+    }
+    /// Told which country database location rules should be evaluated with, at once and after every change.
+    @ObservationIgnored public var onCountryDatabaseChanged: ((URL?) -> Void)? {
+        didSet { onCountryDatabaseChanged?(geoLibrary?.countryDatabaseURL) }
+    }
+    public internal(set) var countryDatabaseError: String?
+    public internal(set) var countryDatabaseDate: Date?
     @ObservationIgnored var subscriptionUpdates: [UUID: Task<Void, Never>] = [:]
     /// API keys of credentialed blocklist feeds. In memory until `live()` installs the Keychain store.
     @ObservationIgnored public var feedCredentials: any FeedCredentialStore = InMemoryFeedCredentialStore()

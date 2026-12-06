@@ -56,6 +56,8 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public var allowIncomingFromLocalNetwork: Bool = true
     /// Fetch the new DB-IP City Lite release each month. Only applies once the user downloaded it. Off by default.
     public var updateCityDatabaseMonthly: Bool = false
+    /// Fetch the new DB-IP Country Lite release each month, which location rules are evaluated with. Off by default.
+    public var updateCountryDatabaseMonthly: Bool = false
     /// Where "You" is drawn on the map. Region by default, which needs no permission and contacts nothing.
     public var homeLocationSource: HomeLocationSource = .region
     /// The spot the user chose with Set My Location Here; used while `homeLocationSource` is `.pinned`.
@@ -136,6 +138,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         case showMenuBarIcon, menuBarDisplay, showDockIcon, launchAtLogin, showAlerts, playAlertSound, historyRetentionDays
         case switchProfilesAutomatically, showLocations, defaultAlertScope, defaultAlertRemember, resolveHostNames
         case allowIncomingFromLocalNetwork, updateCityDatabaseMonthly, homeLocationSource, pinnedHomeLocation
+        case updateCountryDatabaseMonthly
         case askBeforeQuitting
         case autoUpdateBlocklists
         case threatIntelProvider, threatIntelAPIKey, threatIntelBaseURL
@@ -171,6 +174,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         resolveHostNames = try c.decodeIfPresent(Bool.self, forKey: .resolveHostNames) ?? resolveHostNames
         allowIncomingFromLocalNetwork = try c.decodeIfPresent(Bool.self, forKey: .allowIncomingFromLocalNetwork) ?? allowIncomingFromLocalNetwork
         updateCityDatabaseMonthly = try c.decodeIfPresent(Bool.self, forKey: .updateCityDatabaseMonthly) ?? updateCityDatabaseMonthly
+        updateCountryDatabaseMonthly = try c.decodeIfPresent(Bool.self, forKey: .updateCountryDatabaseMonthly) ?? updateCountryDatabaseMonthly
         // A value written by a later version that this one does not know falls back to the region.
         homeLocationSource = (try? c.decodeIfPresent(HomeLocationSource.self, forKey: .homeLocationSource)) ?? homeLocationSource
         pinnedHomeLocation = try c.decodeIfPresent(GeoPoint.self, forKey: .pinnedHomeLocation)

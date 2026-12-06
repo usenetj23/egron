@@ -48,6 +48,7 @@ extension AppModel {
         // History saved with an older (or a since-removed) database moves to the one in use now.
         refreshLocations()
         checkCityDatabaseUpdate()
+        checkCountryDatabaseUpdate()
         refreshDueBlocklists()
         tasks.append(Task { [weak self] in
             var tick = 0
@@ -511,6 +512,7 @@ extension AppModel {
 
     func housekeeping(_ now: Date) {
         checkCityDatabaseUpdate(now: now)
+        checkCountryDatabaseUpdate(now: now)
         refreshDueBlocklists(now: now)
         extendTrackerBlocks()
         checkThreatIntelligence(now: now)

@@ -51,6 +51,18 @@ struct LocationsSettings: View {
                     Toggle("Update the city database monthly", isOn: model.setting(\.updateCityDatabaseMonthly))
                         .disabled(!model.hasDownloadedCityDatabase)
                 }
+                if model.canDownloadCityDatabase {
+                    LabeledContent {
+                        Button(model.isUpdatingCountryDatabase ? "Updating…" : "Update Now") {
+                            Task { await model.updateCountryDatabase() }
+                        }
+                        .disabled(model.isUpdatingCountryDatabase)
+                    } label: {
+                        Text("Country database for rules")
+                        Text(countryDatabaseStatus)
+                    }
+                    Toggle("Update the country database monthly", isOn: model.setting(\.updateCountryDatabaseMonthly))
+                }
                 LabeledContent {
                     Button("Reveal in Finder") { model.revealGeoIPFolder() }
                 } label: {
@@ -88,6 +100,12 @@ struct LocationsSettings: View {
         let lat = String(format: "%.2f° %@", abs(p.latitude), p.latitude >= 0 ? "N" : "S")
         let lon = String(format: "%.2f° %@", abs(p.longitude), p.longitude >= 0 ? "E" : "W")
         return "\(lat), \(lon)"
+    }
+
+    private var countryDatabaseStatus: String {
+        if let reason = model.countryDatabaseError { return "Update failed: \(reason)" }
+        guard let built = model.countryDatabaseDate else { return "None loaded, location rules match nothing" }
+        return "\(built.formatted(.dateTime.month(.wide).year())) release"
     }
 
     private var cityDatabaseStatus: String {

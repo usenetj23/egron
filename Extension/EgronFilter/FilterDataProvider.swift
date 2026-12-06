@@ -56,13 +56,15 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     private static let maxQueriesPerFlow = 64
     private static let systemResolverPath = "/usr/sbin/mDNSResponder"
 
+    private static let countryLookup: @Sendable (String) -> String? = { IPCServer.shared.countries.countryCode(ip: $0) }
+
     // MARK: - Lifecycle
 
     override func startFilter(completionHandler: @escaping (Error?) -> Void) {
         if var saved = Self.loadConfiguration() {
             // A pause until restart ends with the boot it began in; a timed one ends on its own.
             if let pause = saved.pause, !pause.isCurrent(at: Date()) { saved.pause = nil }
-            engine = RuleEngine(IPCServer.shared.blocklists.fill(saved))
+            engine = RuleEngine(IPCServer.shared.blocklists.fill(saved), countryLookup: Self.countryLookup)
         }
         let server = IPCServer.shared
         // After the saved copy, so settings the app sent before the filter started win over it.
@@ -94,7 +96,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     }
 
     private func apply(_ configuration: FilterConfiguration) {
-        let compiled = RuleEngine(configuration, reusing: lock.withLock { engine })
+        let compiled = RuleEngine(configuration, reusing: lock.withLock { engine }, countryLookup: Self.countryLookup)
         lock.withLock { engine = compiled }
         Self.saveConfiguration(configuration)
         // A new rule may decide connections that are waiting for an answer.

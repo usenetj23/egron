@@ -25,6 +25,8 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
     let control = FilterControlInbox()
     /// Blocklist entries by list, which configuration updates refer to instead of carrying them every time.
     let blocklists = BlocklistContentStore(directory: FilterDataProvider.storageDirectory?.appendingPathComponent("blocklists", isDirectory: true))
+    /// Answers location conditions; the app sends the database and the extension keeps its copy.
+    let countries = CountryDatabaseStore(directory: FilterDataProvider.storageDirectory)
     var onResolve: (@Sendable (UUID, Bool, AlertDecision.Origin) -> Void)?
     var isEnabled: (@Sendable () -> Bool)?
     /// The alerts whose connections are still held, oldest first.
@@ -133,6 +135,16 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
     func setEnabled(_ enabled: Bool, reply: @escaping @Sendable (Bool) -> Void) {
         control.receive(enabled: enabled)
         reply(true)
+    }
+
+    func countryDatabaseEpoch(reply: @escaping @Sendable (Double) -> Void) {
+        reply(countries.buildDate?.timeIntervalSince1970 ?? 0)
+    }
+
+    func updateCountryDatabase(_ data: Data, reply: @escaping @Sendable (Bool) -> Void) {
+        let installed = countries.install(data)
+        if !installed { log.error("the country database sent by the app is not readable") }
+        reply(installed)
     }
 
     func resolve(alertID: String, allow: Bool, origin: String) {

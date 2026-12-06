@@ -13,6 +13,7 @@ extension AppModel {
     public func attachGeoLibrary(_ library: GeoIPLibrary) {
         geoLibrary = library
         geoDatabase = library.info
+        countryDatabaseSwapped()
     }
 
     /// Parses the finer outlines off the main actor. Call when the map appears; later calls do nothing.
@@ -138,6 +139,7 @@ extension AppModel {
 
     private func databaseSwapped(_ info: GeoIPLibrary.Info?) {
         geoDatabase = info
+        countryDatabaseSwapped()
         cityDatabaseActivity = .idle
         // City ids differ between databases; a selected city would point at nothing.
         selectedCityID = nil

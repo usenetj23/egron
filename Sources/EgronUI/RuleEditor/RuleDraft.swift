@@ -32,7 +32,8 @@ struct RuleDraft {
     var interfaceName: String
     /// Geographic scope of the rule: any country, only these, or every country except these.
     var geoKind: GeoKind
-    var geoText: String
+    /// Chosen country codes, upper case and sorted.
+    var geoCodes: [String]
 
     var lifetime: LifetimeChoice
     var untilDate: Date
@@ -75,9 +76,9 @@ struct RuleDraft {
         case .named(let n): interfaceKind = .named; interfaceType = .wifi; interfaceName = n
         }
         switch c.geo {
-        case .any: geoKind = .any; geoText = ""
-        case .countries(let codes): geoKind = .countries; geoText = codes.joined(separator: ", ")
-        case .except(let codes): geoKind = .except; geoText = codes.joined(separator: ", ")
+        case .any: geoKind = .any; geoCodes = []
+        case .countries(let codes): geoKind = .countries; geoCodes = Set(codes.map { $0.uppercased() }).sorted()
+        case .except(let codes): geoKind = .except; geoCodes = Set(codes.map { $0.uppercased() }).sorted()
         }
         switch rule.lifetime {
         case .forever: lifetime = .forever; untilDate = now.addingTimeInterval(86_400)
@@ -91,6 +92,10 @@ struct RuleDraft {
         isEnabled = rule.isEnabled
         isPriority = rule.isPriority
         if case .app(let ref) = c.app { allowUpdatesAtPath = ref.identifyBy == .path && ref.pinnedHash == nil } else { allowUpdatesAtPath = false }
+    }
+
+    mutating func toggleCountry(_ code: String) {
+        geoCodes = Set(geoCodes).symmetricDifference([code.uppercased()]).sorted()
     }
 
     func generatedTitle(appGroups: [AppGroup], now: Date = Date()) -> String {
@@ -187,18 +192,11 @@ struct RuleDraft {
         switch geoKind {
         case .any: geo = .any
         case .countries, .except:
-            let codes = geoText.split(whereSeparator: { $0 == "," || $0 == ";" || $0 == " " || $0 == "\n" })
-                .map { $0.trimmingCharacters(in: .whitespaces).uppercased() }
-                .filter { !$0.isEmpty }
-            let bad = codes.filter { $0.count != 2 || !$0.allSatisfy(\.isLetter) }
-            if codes.isEmpty {
-                errors.append(geoKind == .countries ? "Enter at least one country code, for example PL or US, DE." : "Enter at least one country code to exclude.")
-                geo = .any
-            } else if !bad.isEmpty {
-                errors.append("“\(bad.joined(separator: ", "))” is not a two-letter country code. Use ISO 3166-1 alpha-2, for example PL, US, DE.")
+            if geoCodes.isEmpty {
+                errors.append(geoKind == .countries ? "Choose at least one country." : "Choose at least one country to exclude.")
                 geo = .any
             } else {
-                geo = geoKind == .countries ? .countries(codes) : .except(codes)
+                geo = geoKind == .countries ? .countries(geoCodes) : .except(geoCodes)
             }
         }
 

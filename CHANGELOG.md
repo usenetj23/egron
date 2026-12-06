@@ -6,6 +6,9 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **Location rules.** Rules can apply to chosen countries, or to every country except them, picked from a list with
+  flags. The filter enforces them with the DB-IP Country Lite database, which Settings > Locations can update, by
+  hand or monthly. Local network addresses are never matched by a location condition.
 - **Connection alerts without the filter extension.** In monitoring-only mode Egron now asks about connections no
   rule decides. It sees them only after they open, so your answer decides the next connection; connections that
   were already open when Egron started are never asked about.

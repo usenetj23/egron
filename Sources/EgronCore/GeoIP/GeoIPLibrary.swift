@@ -18,6 +18,7 @@ public final class GeoIPLibrary: GeoIPResolving, @unchecked Sendable {
     private let worldMap: WorldMap
     private let lock = NSLock()
     private var current: (geo: MMDBGeoIP, info: Info)?
+    private var country: URL?
 
     public init(userFolder: URL, bundledFiles: [URL], worldMap: WorldMap) {
         self.userFolder = userFolder
@@ -27,6 +28,9 @@ public final class GeoIPLibrary: GeoIPResolving, @unchecked Sendable {
     }
 
     public var info: Info? { lock.withLock { current?.info } }
+
+    /// The newest country-level database, the one location rules are evaluated with.
+    public var countryDatabaseURL: URL? { lock.withLock { country } }
 
     public var downloadedFileURL: URL { userFolder.appendingPathComponent(CityDatabase.fileName) }
 
@@ -49,7 +53,8 @@ public final class GeoIPLibrary: GeoIPResolving, @unchecked Sendable {
                                      url: url, isDownloaded: url.standardizedFileURL == downloaded)))
         }
         let best = loaded.filter(\.info.isCityLevel).max { $0.info.buildDate < $1.info.buildDate } ?? loaded.first
-        lock.withLock { current = best }
+        let newestCountry = loaded.filter { !$0.info.isCityLevel }.max { $0.info.buildDate < $1.info.buildDate }
+        lock.withLock { current = best; country = newestCountry?.info.url }
         return best?.info
     }
 

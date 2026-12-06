@@ -270,9 +270,9 @@ public struct RuleEngine: Sendable {
         return c.port.matches(r.port) && c.transport.matches(r.transport) && c.direction.matches(r.direction) && c.interface.matches(r.interface)
     }
 
-    /// Geo condition: without a country lookup (the filter extension ships no geo
-    /// database) the condition never matches, so geo rules stay inert there instead
-    /// of guessing. An address that cannot be resolved also does not match.
+    /// Geo condition: without a country lookup (no database yet) the condition never
+    /// matches, so geo rules stay inert instead of guessing. An address that cannot be
+    /// resolved, including a local network one, also does not match.
     private func geoMatches(_ geo: GeoMatcher, _ r: ConnectionRequest) -> Bool {
         switch geo {
         case .any: return true

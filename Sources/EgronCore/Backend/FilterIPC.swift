@@ -52,6 +52,10 @@ public enum FilterIPC {
     /// have; the app then sends every list again.
     func apply(configuration: Data, reply: @escaping @Sendable (Bool) -> Void)
     func setEnabled(_ enabled: Bool, reply: @escaping @Sendable (Bool) -> Void)
+    /// Replies with the build time (seconds since 1970) of the country database the filter holds, 0 for none.
+    func countryDatabaseEpoch(reply: @escaping @Sendable (Double) -> Void)
+    /// Hands the filter a new country database for location rules. Replies `false` when it is not a database.
+    func updateCountryDatabase(_ data: Data, reply: @escaping @Sendable (Bool) -> Void)
     /// Answers a held connection.
     /// - Parameters:
     ///   - alertID: `PendingAlert.id.uuidString`.
