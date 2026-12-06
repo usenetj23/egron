@@ -234,7 +234,8 @@ final class MonitorViewModel {
                 verdict: denied == 0 ? .allowed : (denied == cs.count ? .denied : .mixed), location: location,
                 port: 0, portText: "", sent: cs.reduce(0) { $0 + $1.bytesSent }, received: cs.reduce(0) { $0 + $1.bytesReceived },
                 lastSeen: cs.map(\.lastSeen).max() ?? .distantPast, isLive: cs.contains { $0.isLive }, isIncoming: false,
-                childCount: cs.count, servers: servers, connection: nil, undecidedCount: servers.filter(\.isUndecided).count)
+                childCount: cs.count, servers: servers, connection: nil, undecidedCount: servers.filter(\.isUndecided).count,
+                countryCodes: Self.flagCodes(of: cs))
         }.sorted(using: sortOrder)
     }
 
@@ -250,13 +251,25 @@ final class MonitorViewModel {
 
     private static func serverRow(_ c: Connection, grouping: ConnectionGrouping, resolvedHosts: [String: String]) -> MonitorRow {
         let geo = c.endpoint.geo
-        return MonitorRow(
+        var row = MonitorRow(
             id: c.id, kind: .server, grouping: grouping, title: displayName(c, resolvedHosts: resolvedHosts),
             subtitle: grouping == .apps ? nil : c.app.name, app: c.app, countryCode: geo?.countryCode,
             verdict: c.isDenied ? .denied : .allowed,
             location: geo.map { $0.isLocal ? "Local network" : $0.shortName } ?? "Unknown",
             port: Int(c.servicePort), portText: PortServices.display(c.servicePort, transport: c.endpoint.transport.title), sent: c.bytesSent, received: c.bytesReceived,
             lastSeen: c.lastSeen, isLive: c.isLive, isIncoming: c.direction == .incoming, childCount: 0, connection: c)
+        row.countryCodes = flagCodes(of: [c])
+        return row
+    }
+
+    /// Country codes with a flag, most connections first, at most three.
+    private static func flagCodes(of connections: [Connection]) -> [String] {
+        var counts: [String: Int] = [:]
+        for c in connections {
+            guard let geo = c.endpoint.geo, !geo.isLocal, geo.countryCode != "??" else { continue }
+            counts[geo.countryCode, default: 0] += 1
+        }
+        return counts.sorted { ($1.value, $0.key) < ($0.value, $1.key) }.prefix(3).map(\.key)
     }
 }
 

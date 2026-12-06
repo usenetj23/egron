@@ -82,3 +82,17 @@ import EgronCore
         #expect(back.threatIntelBackups.isEmpty)
     }
 }
+
+@MainActor
+@Suite("Monitor country filter") struct MonitorCountryFilterTests {
+    @Test func aCountryFilterKeepsOnlyThoseCountries() {
+        var filter = MonitorFilter()
+        #expect(!filter.isActive)
+        filter.countries = ["US"]
+        #expect(filter.isActive)
+        let us = T.flow(T.slack, host: "a.example", ip: "203.0.113.1")
+        let pl = T.flow(T.slack, host: "b.example", ip: "203.0.113.2", cc: "PL", country: "Poland")
+        #expect(filter.accepts(us) && !filter.accepts(pl))
+        #expect(CountryFlagText.emoji("pl") == "🇵🇱")
+    }
+}

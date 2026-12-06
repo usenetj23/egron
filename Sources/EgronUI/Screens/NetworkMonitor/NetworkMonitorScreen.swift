@@ -21,6 +21,11 @@ struct NetworkMonitorScreen: View {
                     model.monitorFocusSeparator = nil
                 }
             }
+            if model.monitorFilter.isActive {
+                MonitorFocusBanner(text: "Filters are on: \(FilterSummary.text(model.monitorFilter)).", reset: "Reset Filters") {
+                    model.monitorFilter = MonitorFilter()
+                }
+            }
             MonitorTable(vm: vm, showInspector: $showInspector)
         }
         .navigationTitle(Route.networkMonitor.title)
@@ -95,6 +100,17 @@ private struct MonitorGroupingPicker: View {
 private struct MonitorFiltersMenu: View {
     @Environment(AppModel.self) private var model
 
+    /// Countries seen in the shown range, with a flag character in front of the name.
+    private var countryChoices: [(code: String, title: String)] {
+        var names: [String: String] = [:]
+        for c in model.connectionsSince(Date().addingTimeInterval(-model.monitorRange.duration)) {
+            guard let geo = c.endpoint.geo, !geo.isLocal, geo.countryCode != "??" else { continue }
+            names[geo.countryCode] = geo.country
+        }
+        for code in model.monitorFilter.countries where names[code] == nil { names[code] = code }
+        return names.map { ($0.key, "\(CountryFlagText.emoji($0.key)) \($0.value)") }.sorted { $0.1 < $1.1 }
+    }
+
     var body: some View {
         @Bindable var model = model
         Menu {
@@ -118,6 +134,15 @@ private struct MonitorFiltersMenu: View {
                     Toggle(proto.title, isOn: Binding(
                         get: { model.monitorFilter.transports.contains(proto) },
                         set: { if $0 { model.monitorFilter.transports.insert(proto) } else { model.monitorFilter.transports.remove(proto) } }))
+                }
+            }
+            if model.settings.showLocations, !countryChoices.isEmpty {
+                Menu("Country") {
+                    ForEach(countryChoices, id: \.code) { choice in
+                        Toggle(choice.title, isOn: Binding(
+                            get: { model.monitorFilter.countries.contains(choice.code) },
+                            set: { if $0 { model.monitorFilter.countries.insert(choice.code) } else { model.monitorFilter.countries.remove(choice.code) } }))
+                    }
                 }
             }
             Divider()
@@ -174,4 +199,24 @@ private struct MonitorFocusBanner: View {
 
 #Preview("Network Monitor") {
     NetworkMonitorScreen().environment(AppModel.preview).frame(width: 1100, height: 720)
+}
+
+/// A flag character for a country code, for menus that cannot show an image.
+enum CountryFlagText {
+    static func emoji(_ code: String) -> String {
+        guard code.count == 2 else { return "" }
+        return String(code.uppercased().unicodeScalars.compactMap { UnicodeScalar(127_397 + $0.value) }.map(Character.init))
+    }
+}
+
+enum FilterSummary {
+    static func text(_ f: MonitorFilter) -> String {
+        var parts: [String] = []
+        if f.decision != .all { parts.append(f.decision.title) }
+        if f.liveOnly { parts.append("Live Only") }
+        if f.direction != .all { parts.append(f.direction.title) }
+        if !f.transports.isEmpty { parts.append(f.transports.map(\.title).sorted().joined(separator: ", ")) }
+        if !f.countries.isEmpty { parts.append(f.countries.sorted().map { "\(CountryFlagText.emoji($0)) \($0)" }.joined(separator: " ")) }
+        return parts.joined(separator: ", ")
+    }
 }

@@ -29,6 +29,8 @@ nonisolated struct MonitorRow: Identifiable, Sendable {
     var isUndecided = false
     /// For a group: how many of its servers are undecided.
     var undecidedCount = 0
+    /// Countries of the servers, the most frequent first, for the flags of the location column. Local and unknown ones are left out.
+    var countryCodes: [String] = []
 
     var ruleRank: Int {
         if isUndecided || undecidedCount > 0 { return 3 }

@@ -21,7 +21,7 @@ struct MonitorTable: View {
             .width(min: 44, ideal: 52, max: 60)
             if model.settings.showLocations {
                 TableColumn("Location", value: \.location) { row in
-                    Text(row.location).foregroundStyle(.secondary).lineLimit(1)
+                    MonitorLocationCell(row: row).environment(model)
                 }
                 .width(min: 80, ideal: 140)
             }
@@ -204,6 +204,11 @@ private struct MonitorRowMenu: View {
             }
             Button("Create Rule…", systemImage: "plus.rectangle.on.rectangle") { model.presentNewRuleEditor(for: c) }
             Button("Show Related", systemImage: "magnifyingglass") { model.showInMonitor(c) }
+            if model.settings.showLocations, let geo = c.endpoint.geo, !geo.isLocal, geo.countryCode != "??" {
+                Button("Show Only \(CountryFlagText.emoji(geo.countryCode)) \(geo.country)", systemImage: "globe") {
+                    model.monitorFilter.countries = [geo.countryCode]
+                }
+            }
             Divider()
             Button("Copy Address", systemImage: "doc.on.doc") { copy(c.endpoint.ip) }
             if let host = c.endpoint.host { Button("Copy Host Name") { copy(host) } }
@@ -295,6 +300,19 @@ private struct MonitorEmptyView: View {
             } actions: {
                 Button("Reset Filters") { model.monitorFilter = MonitorFilter() }
             }
+        }
+    }
+}
+
+/// The location with the flags of its countries in front of it.
+private struct MonitorLocationCell: View {
+    @Environment(AppModel.self) private var model
+    let row: MonitorRow
+
+    var body: some View {
+        HStack(spacing: 5) {
+            ForEach(row.countryCodes.filter { CountryFlagImage.exists($0, in: model) }, id: \.self) { CountryFlagImage(code: $0, width: 16) }
+            Text(row.location).foregroundStyle(.secondary).lineLimit(1)
         }
     }
 }

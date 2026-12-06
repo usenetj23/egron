@@ -119,6 +119,8 @@ public struct MonitorFilter: Equatable, Sendable {
     public var liveOnly = false
     public var direction: Direction = .all
     public var transports: Set<TransportProtocol> = []
+    /// Country codes to show, empty for all.
+    public var countries: Set<String> = []
 
     public init() {}
 
@@ -138,6 +140,7 @@ public struct MonitorFilter: Equatable, Sendable {
         case .incoming: if c.direction != .incoming { return false }
         }
         if !transports.isEmpty && !transports.contains(c.endpoint.transport) { return false }
+        if !countries.isEmpty && !countries.contains(c.endpoint.geo?.countryCode ?? "??") { return false }
         return true
     }
 }
