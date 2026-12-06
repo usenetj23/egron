@@ -347,8 +347,13 @@ public actor Store {
         let needle = query.text.trimmingCharacters(in: .whitespaces)
         let pattern = needle.isEmpty ? nil : "%" + needle.replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_") + "%"
-        return try db.query("SELECT seq, at, app_id, app_name, action, host, ip, port, protocol, direction, interface, country, reason FROM connection_log WHERE at >= ?1 AND (?2 IS NULL OR action = ?2) AND (?3 IS NULL OR app_name LIKE ?3 ESCAPE '\\' OR host LIKE ?3 ESCAPE '\\' OR ip LIKE ?3 ESCAPE '\\' OR CAST(port AS TEXT) LIKE ?3 ESCAPE '\\') ORDER BY at DESC, seq DESC LIMIT ?4 OFFSET ?5",
-                            [.date(since), .optionalText(query.action?.rawValue), .optionalText(pattern), .int(limit), .int(offset)]) { row in
+        // Each field that is filtered binds one text of its values between separators; the row matches when its own
+        // value, between separators, is found in it. The statement stays fixed.
+        return try db.query("SELECT seq, at, app_id, app_name, action, host, ip, port, protocol, direction, interface, country, reason FROM connection_log WHERE at >= ?1 AND (?2 IS NULL OR action = ?2) AND (?3 IS NULL OR app_name LIKE ?3 ESCAPE '\\' OR host LIKE ?3 ESCAPE '\\' OR ip LIKE ?3 ESCAPE '\\' OR CAST(port AS TEXT) LIKE ?3 ESCAPE '\\') AND (?6 IS NULL OR instr(?6, char(31) || app_name || char(31)) > 0) AND (?7 IS NULL OR instr(?7, char(31) || host || char(31)) > 0) AND (?8 IS NULL OR instr(?8, char(31) || ip || char(31)) > 0) AND (?9 IS NULL OR instr(?9, char(31) || CAST(port AS TEXT) || char(31)) > 0) AND (?10 IS NULL OR instr(?10, char(31) || protocol || char(31)) > 0) AND (?11 IS NULL OR instr(?11, char(31) || direction || char(31)) > 0) AND (?12 IS NULL OR instr(?12, char(31) || country || char(31)) > 0) AND (?13 IS NULL OR instr(?13, char(31) || interface || char(31)) > 0) AND (?14 IS NULL OR instr(?14, char(31) || reason || char(31)) > 0) ORDER BY at DESC, seq DESC LIMIT ?4 OFFSET ?5",
+                            [.date(since), .optionalText(query.action?.rawValue), .optionalText(pattern), .int(limit), .int(offset),
+                             .optionalText(query.bound(.application)), .optionalText(query.bound(.host)), .optionalText(query.bound(.address)),
+                             .optionalText(query.bound(.port)), .optionalText(query.bound(.transport)), .optionalText(query.bound(.direction)),
+                             .optionalText(query.bound(.country)), .optionalText(query.bound(.interface)), .optionalText(query.bound(.reason))]) { row in
             LogEntry(id: row.int(0), at: row.date(1), appID: row.text(2), appName: row.text(3),
                      action: RuleAction(rawValue: row.text(4)) ?? .deny, host: row.text(5), ip: row.text(6),
                      port: UInt16(clamping: row.int(7)), transport: TransportProtocol(rawValue: row.text(8)) ?? .tcp,

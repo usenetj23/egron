@@ -51,7 +51,8 @@ public struct LogsView: View {
             .searchable(text: $query.text, prompt: "Application, host, address or port")
             .toolbar { toolbar }
             .inspector(isPresented: $showInspector) {
-                LogEntryInspector(entry: selected).inspectorColumnWidth(min: 280, ideal: 320, max: 460)
+                LogEntryInspector(entry: selected, onFilter: { query = query.filtering($0, to: $1) }, onAlso: { query = query.including($0, $1) })
+                    .inspectorColumnWidth(min: 280, ideal: 320, max: 460)
             }
             // A page that is not following new entries stays as it is until the filter or the page changes.
             .task(id: Request(range: range, query: query, page: page, revision: live && page == 0 ? model.logRevision : 0)) {
@@ -141,22 +142,67 @@ public struct LogsView: View {
 
     private var table: some View {
         Table(entries, selection: $selection) {
-            TableColumn("Time") { Text($0.at, format: .dateTime.month().day().hour().minute().second()).monospacedDigit() }
-                .width(min: 110, ideal: 130)
+            TableColumn("Time") { entry in
+                Text(entry.at, format: .dateTime.month().day().hour().minute().second()).monospacedDigit()
+                    .cellMenu(for: entry, field: nil, query: $query)
+            }
+            .width(min: 110, ideal: 130)
             TableColumn("Action") { entry in
                 Label(entry.action == .allow ? "Allowed" : "Blocked", systemImage: entry.action.symbolName)
                     .foregroundStyle(entry.action == .allow ? Color.green : Color.red)
+                    .cellMenu(for: entry, field: nil, query: $query)
             }
             .width(90)
-            TableColumn("Application") { Text($0.appName).lineLimit(1) }.width(min: 100, ideal: 150)
-            TableColumn("Destination") { Text($0.host).lineLimit(1).help($0.ip) }.width(min: 160, ideal: 240)
-            TableColumn("Port") { Text(PortServices.display($0.port)).lineLimit(1) }.width(min: 60, ideal: 100)
-            TableColumn("Direction") { Text($0.direction.title) }.width(70)
-            TableColumn("Reason") { Text($0.reason).lineLimit(1).help($0.reason) }.width(min: 120, ideal: 220)
+            TableColumn("Application") { entry in
+                Text(entry.appName).lineLimit(1).cellMenu(for: entry, field: .application, query: $query)
+            }
+            .width(min: 100, ideal: 150)
+            TableColumn("Destination") { entry in
+                Text(entry.host).lineLimit(1).help(entry.ip).cellMenu(for: entry, field: .host, query: $query)
+            }
+            .width(min: 160, ideal: 240)
+            TableColumn("Port") { entry in
+                Text(PortServices.display(entry.port)).lineLimit(1).cellMenu(for: entry, field: .port, query: $query)
+            }
+            .width(min: 60, ideal: 100)
+            TableColumn("Direction") { entry in
+                Text(entry.direction.title).cellMenu(for: entry, field: .direction, query: $query)
+            }
+            .width(70)
+            TableColumn("Reason") { entry in
+                Text(entry.reason).lineLimit(1).help(entry.reason).cellMenu(for: entry, field: .reason, query: $query)
+            }
+            .width(min: 120, ideal: 220)
+        }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if !query.criteria.isEmpty { criteriaBar }
         }
         .overlay {
             if entries.isEmpty { ContentUnavailableView("No Entries", systemImage: "list.bullet.rectangle") }
         }
+    }
+
+    /// The filters set from cells, each removable. Different columns all apply, values of one column are alternatives.
+    private var criteriaBar: some View {
+        HStack(spacing: Theme.Spacing.s) {
+            ForEach(query.criteria) { criterion in
+                Button { query = query.removing(criterion) } label: {
+                    HStack(spacing: 4) {
+                        Text("\(criterion.field.title): \(criterion.value)").lineLimit(1)
+                        Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                    }
+                    .font(.callout)
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(.quaternary, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .help("Remove this filter")
+                .accessibilityLabel("Remove filter \(criterion.field.title) \(criterion.value)")
+            }
+            Spacer()
+        }
+        .padding(.horizontal, Theme.Spacing.m).padding(.vertical, Theme.Spacing.xs)
+        .background(.bar)
     }
 
     private func export() {
@@ -181,6 +227,21 @@ public struct LogsView: View {
 struct LogEntryInspector: View {
     @Environment(AppModel.self) private var model
     let entry: LogEntry?
+    var onFilter: (LogField, String) -> Void = { _, _ in }
+    var onAlso: (LogField, String) -> Void = { _, _ in }
+
+    /// A value of the entry that offers to filter the log by it, like the cells of the table.
+    private func row(_ title: String, _ field: LogField, in entry: LogEntry) -> some View {
+        LabeledContent(title) { Text(entry.displayValue(of: field)).textSelection(.enabled) }
+            .contextMenu {
+                Button("Show Only \(field.title) “\(entry.displayValue(of: field))”") { onFilter(field, entry.value(of: field)) }
+                Button("Also Show \(field.title) “\(entry.displayValue(of: field))”") { onAlso(field, entry.value(of: field)) }
+                Button("Copy") {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(entry.displayValue(of: field), forType: .string)
+                }
+            }
+    }
 
     var body: some View {
         if let entry {
@@ -188,22 +249,20 @@ struct LogEntryInspector: View {
                 Section("Entry") {
                     LabeledContent("Time") { Text(entry.at, format: .dateTime.year().month().day().hour().minute().second()) }
                     LabeledContent("Action", value: entry.action == .allow ? "Allowed" : "Blocked")
-                    LabeledContent("Reason") { Text(entry.reason).textSelection(.enabled) }
+                    row("Reason", .reason, in: entry)
                 }
                 Section("Application") {
-                    LabeledContent("Name", value: entry.appName)
+                    row("Name", .application, in: entry)
                     LabeledContent("Identifier") { Text(entry.appID).textSelection(.enabled).lineLimit(3) }
                 }
                 Section("Destination") {
-                    LabeledContent("Host") { Text(entry.host).textSelection(.enabled) }
-                    LabeledContent("Address") { Text(entry.ip).textSelection(.enabled) }
-                    LabeledContent("Port", value: PortServices.display(entry.port))
-                    LabeledContent("Protocol", value: entry.transport.title)
-                    LabeledContent("Direction", value: entry.direction.title)
-                    if !entry.interface.isEmpty { LabeledContent("Interface", value: entry.interface) }
-                    if !entry.country.isEmpty {
-                        LabeledContent("Country", value: Locale.current.localizedString(forRegionCode: entry.country) ?? entry.country)
-                    }
+                    row("Host", .host, in: entry)
+                    row("Address", .address, in: entry)
+                    row("Port", .port, in: entry)
+                    row("Protocol", .transport, in: entry)
+                    row("Direction", .direction, in: entry)
+                    if !entry.interface.isEmpty { row("Interface", .interface, in: entry) }
+                    if !entry.country.isEmpty { row("Country", .country, in: entry) }
                 }
                 Section {
                     Button("Block This Destination") { model.blockHost(entry.host) }
@@ -220,5 +279,48 @@ struct LogEntryInspector: View {
         } else {
             ContentUnavailableView("No Entry Selected", systemImage: "sidebar.trailing")
         }
+    }
+}
+
+/// What a cell of the log offers: filter by its value, add it to the filter, copy it, act on its destination.
+private struct LogCellMenu: ViewModifier {
+    @Environment(AppModel.self) private var model
+    let entry: LogEntry
+    let field: LogField?
+    @Binding var query: LogQuery
+
+    func body(content: Content) -> some View {
+        content.contextMenu {
+            if let field {
+                let value = entry.value(of: field)
+                let shown = entry.displayValue(of: field)
+                Button("Show Only \(field.title) “\(shown)”") { query = query.filtering(field, to: value) }
+                    .disabled(query.values(of: field) == [value])
+                Button("Also Show \(field.title) “\(shown)”") { query = query.including(field, value) }
+                    .disabled(query.values(of: field).isEmpty || query.values(of: field).contains(value))
+            } else {
+                Button(entry.action == .allow ? "Show Only Allowed" : "Show Only Blocked") { query.action = entry.action }
+                    .disabled(query.action == entry.action)
+            }
+            Divider()
+            Button("Copy Cell") { copy(field.map { entry.displayValue(of: $0) } ?? entry.at.formatted(.iso8601)) }
+            Button("Copy Row") { copy(LogEntry.csv([entry])) }
+            if field == .host || field == .address {
+                Divider()
+                Button("Block This Destination") { model.blockHost(entry.host) }
+                Button("Show in Network Monitor") { model.navigate(to: .networkMonitor, search: entry.host) }
+            }
+        }
+    }
+
+    private func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+}
+
+private extension View {
+    func cellMenu(for entry: LogEntry, field: LogField?, query: Binding<LogQuery>) -> some View {
+        modifier(LogCellMenu(entry: entry, field: field, query: query))
     }
 }

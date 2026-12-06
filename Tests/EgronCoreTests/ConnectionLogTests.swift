@@ -33,6 +33,25 @@ import Testing
         #expect(try await s.logEntries(LogQuery(text: "%"), since: .distantPast).isEmpty, "a typed % is not a wildcard")
     }
 
+    @Test func criteriaAreAlternativesInOneFieldAndAllApplyAcrossFields() async throws {
+        let s = try await store([entry("Safari", "a.example"), entry("Chat", "b.example", .deny, port: 3000),
+                                 entry("Mail", "c.example", port: 993)])
+        let apps = LogQuery().including(.application, "Safari").including(.application, "Mail")
+        #expect(try await s.logEntries(apps, since: .distantPast).map(\.appName).sorted() == ["Mail", "Safari"])
+        let narrowed = apps.including(.port, "993")
+        #expect(try await s.logEntries(narrowed, since: .distantPast).map(\.appName) == ["Mail"])
+        let replaced = apps.filtering(.application, to: "Chat")
+        #expect(try await s.logEntries(replaced, since: .distantPast).map(\.appName) == ["Chat"])
+        #expect(try await s.logEntries(LogQuery().including(.application, "Saf"), since: .distantPast).isEmpty, "a value is matched whole")
+        #expect(narrowed.removing(LogCriterion(field: .port, value: "993")).criteria.count == 2)
+    }
+
+    @Test func aFilterSavedBeforeCriteriaStillDecodes() throws {
+        let old = Data(#"{"action":"deny","text":"x"}"#.utf8)
+        let query = try JSONDecoder().decode(LogQuery.self, from: old)
+        #expect(query == LogQuery(action: .deny, text: "x"))
+    }
+
     @Test func pagesAndPrunes() async throws {
         let s = try await store((0..<5).map { entry("A", "h\($0).example", ago: Double(50 - $0)) })
         #expect(try await s.logEntries(LogQuery(), since: .distantPast, limit: 2, offset: 2).map(\.host) == ["h2.example", "h1.example"])
