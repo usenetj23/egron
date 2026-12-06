@@ -38,7 +38,7 @@ The firewall is free: monitoring, alerts, rules, blocking and tracker protection
 ## Features
 
 - **Network Monitor**: live connections grouped by app or server, with traffic, state and the matching rule.
-- **Alerts**: in Alert mode, connections no rule covers are held until you allow or deny them (once, until the app quits, or permanently).
+- **Alerts**: in Alert mode, connections no rule covers are held until you allow or deny them (once, for 15 minutes, an hour or a day, until the app quits, or permanently). The prompt shows who operates the network, the host name, a known tracker behind it, a suggestion learned on your Mac from your own rules, and, if you set up a model, its explanation.
 - **Rules**: match by app, app group, host, domain, IP range, port, protocol, direction and interface. Precedence is deterministic: the most specific rule wins. See [docs/RULES.md](docs/RULES.md).
 - **Tidy Up**: finds redundant rules, rules that never match, and rules for apps that are no longer installed.
 - **Known Trackers**: a built-in list of analytics, advertising and crash reporting servers, on from the first run.
@@ -92,11 +92,12 @@ Based on each project's own website and documentation in December 2026, not on t
 - Egron makes only these connections itself, and none carries your data:
   - Polar (`api.polar.sh`), to activate and check an Egron Pro license. Builds without a license never make it.
   - GitHub (`github.com`, and `release-assets.githubusercontent.com` for the download), to check for and download updates in the official app. Egron asks before checking automatically, and Settings can turn it off. Builds from source never make it.
-  - DB-IP (`download.db-ip.com`), only if you download the city database for the Map or press Update Now for the country database used by location rules, and once a month for each database whose monthly update you turn on. All lookups stay on your Mac.
+  - DB-IP (`download.db-ip.com`), only if you download the city database for the Map or press Update Now for the country and network owner databases (location rules and the owner shown on alerts), and once a month for each database whose monthly update you turn on. All lookups stay on your Mac.
   - The address of each blocklist you subscribe to, once when you add it and then once a week. Egron never subscribes on its own.
 - "You" on the Map is the country set in Language & Region, found offline. You can pin your own spot instead (right-click the map), or choose Location Services in Settings: macOS then works out the Mac's position, which Egron rounds to about a kilometer, uses only for the Map and never stores.
   - The threat-intelligence provider you enable in Settings (AbuseIPDB, OTX, VirusTotal or your own OpenCTI). Off by default; when on, only the remote address is sent for a verdict.
-  - The model server you configure for AI explanations (loopback by default, for example oMLX or Ollama). Off by default; only the connection's description is sent, and only when you click Explain.
+  - The model server you configure for AI explanations (loopback by default, for example oMLX or Ollama). Off by default; only the connection's description (app, signature, address, port, names and verdicts shown on it) is sent, and only when you click Explain.
+  - Your DNS resolver, for the host name behind an address, only with Look up host names turned on or when you click Look Up on a prompt.
   - The webhook address you enter in Settings (Discord, Slack or Telegram). Off by default; only the text of new critical findings is posted.
   - The upstream DNS resolver you enter for DNS Protection. Off by default; when on, Egron forwards the lookups it does not block or override.
 - The Map uses Apple Maps by default, which loads map imagery from Apple for the area on screen. Choose the Outlines style to keep the Map fully offline: Egron then draws it from bundled data.

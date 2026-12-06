@@ -36,8 +36,26 @@ public struct AlertDecision: Sendable, Codable, Hashable {
     public enum ServerScope: String, Sendable, Codable, CaseIterable, Hashable { case host, domain, any }
     public enum PortScope: String, Sendable, Codable, CaseIterable, Hashable { case one, any }
     public enum Remember: String, Sendable, Codable, CaseIterable, Hashable {
-        case once, untilQuit, forever
-        public var title: String { switch self { case .once: "Once"; case .untilQuit: "Until Quit"; case .forever: "Forever" } }
+        case once, minutes15, hour, day, untilQuit, forever
+        public var title: String {
+            switch self {
+            case .once: "Once"
+            case .minutes15: "15 Minutes"
+            case .hour: "1 Hour"
+            case .day: "24 Hours"
+            case .untilQuit: "Until Quit"
+            case .forever: "Forever"
+            }
+        }
+        /// How long a timed answer's rule lives; nil for the others.
+        public var duration: TimeInterval? {
+            switch self {
+            case .minutes15: 900
+            case .hour: 3_600
+            case .day: 86_400
+            case .once, .untilQuit, .forever: nil
+            }
+        }
     }
 
     /// Who decided. Only `.user` is an answer; the others are Egron releasing a connection nobody could be asked about.
@@ -75,7 +93,9 @@ public struct AlertDecision: Sendable, Codable, Hashable {
         let port: PortMatcher = portScope == .one ? .single(alert.endpoint.port) : .any
         let cond = RuleCondition(app: .app(alert.app.ref()), server: server, port: port, transport: .any,
                                  direction: alert.direction == .incoming ? .incoming : .outgoing)
-        return Rule(action: action, condition: cond, createdAt: now, lifetime: remember == .untilQuit ? .untilQuit : .forever, groupID: groupID)
+        let lifetime: RuleLifetime = remember.duration.map { .until(now.addingTimeInterval($0)) }
+            ?? (remember == .untilQuit ? .untilQuit : .forever)
+        return Rule(action: action, condition: cond, createdAt: now, lifetime: lifetime, groupID: groupID)
     }
 
     public func summary(for alert: PendingAlert) -> String {
@@ -87,7 +107,12 @@ public struct AlertDecision: Sendable, Codable, Hashable {
         }
         let port = portScope == .one ? "on port \(alert.endpoint.port)" : "on any port"
         let dur: String
-        switch remember { case .once: dur = "for this connection only"; case .untilQuit: dur = "until \(alert.app.name) quits"; case .forever: dur = "from now on" }
+        switch remember {
+        case .once: dur = "for this connection only"
+        case .minutes15, .hour, .day: dur = "for \(remember.title.lowercased())"
+        case .untilQuit: dur = "until \(alert.app.name) quits"
+        case .forever: dur = "from now on"
+        }
         return "Your choice applies to \(alert.app.name) → \(server), \(port), \(dur)."
     }
 }

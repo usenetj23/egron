@@ -15,7 +15,7 @@ struct AlertsSettings: View {
                     ForEach(AlertDecision.ServerScope.allCases, id: \.self) { Text(Self.title($0)).tag($0) }
                 }
                 Picker("Allow and Deny are remembered", selection: rememberBinding) {
-                    ForEach([AlertDecision.Remember.untilQuit, .forever], id: \.self) { Text($0.title).tag($0) }
+                    ForEach(AlertDecision.Remember.allCases.filter { $0 != .once }, id: \.self) { Text($0.title).tag($0) }
                 }
             }
             notificationSection

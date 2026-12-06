@@ -1,7 +1,7 @@
 import Foundation
 import EgronCore
 
-/// The DB-IP Country Lite database behind location rules. Egron contacts DB-IP for it only on the button in
+/// The DB-IP Country Lite database behind location rules, and the ASN Lite database that names network owners. Egron contacts DB-IP for it only on the button in
 /// Settings and, when the user turned it on, once a month.
 extension AppModel {
     public var isUpdatingCountryDatabase: Bool { countryDownload != nil }
@@ -47,6 +47,7 @@ extension AppModel {
     func countryDatabaseSwapped() {
         let url = geoLibrary?.countryDatabaseURL
         countryDatabaseDate = url.flatMap { try? MMDBReader(url: $0).metadata.buildEpoch }
+        ownerDatabase.load(contentsOf: geoLibrary?.ownerDatabaseURL)
         onCountryDatabaseChanged?(url)
     }
 }

@@ -487,12 +487,14 @@ extension AppModel {
         guard !queued.isEmpty else { return }
         var answered: [PendingAlert] = []
         var made: [Rule] = []
+        // One instant for all, so identical timed answers make one rule.
+        let now = Date()
         for alert in queued {
             answered += alertQueue?.resolve(alert) ?? [alert]
             // As in `resolveAlert`: a changed program's rules move to the new build, and may decide it already.
             if decision.action == .allow, !repinChangedProgramRules(for: alert.app).isEmpty,
                evaluate(alert.request).map({ $0.action == decision.action && $0.isExplicit }) == true { continue }
-            guard let g = defaultGroup, var rule = decision.makeRule(for: alert, groupID: g.id) else { continue }
+            guard let g = defaultGroup, var rule = decision.makeRule(for: alert, groupID: g.id, now: now) else { continue }
             if settings.markAutoRulesUnapproved { rule.isUnapproved = true }
             let same: (Rule) -> Bool = { $0.action == rule.action && $0.condition == rule.condition && $0.lifetime == rule.lifetime }
             guard !made.contains(where: same), !rules.contains(where: same), validate(rule).isEmpty else { continue }

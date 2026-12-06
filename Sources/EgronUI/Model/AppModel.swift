@@ -150,10 +150,15 @@ public final class AppModel {
     @ObservationIgnored var cityDownload: Task<Void, Never>?
     @ObservationIgnored var lastCityUpdateCheck: Date?
     @ObservationIgnored var lastCountryUpdateCheck: Date?
+    /// Names the operators of remote networks on alerts. Empty until the network owner database is downloaded.
+    @ObservationIgnored let ownerDatabase = NetworkOwnerDatabase()
+    /// Replaced in tests.
+    @ObservationIgnored var reverseLookup: @Sendable (String) async -> String? = { await ReverseDNS.lookup(ip: $0) }
     @ObservationIgnored var countryDownload: Task<Void, Never>?
     /// Downloads this month's (or, with no month, the newest) country database into the folder. Replaced in tests.
     @ObservationIgnored var fetchCountryDatabase: @Sendable (URL, String?) async throws -> Void = { folder, month in
         _ = try await CityDatabase.download(into: folder, edition: .country, onlyMonth: month)
+        _ = try await CityDatabase.download(into: folder, edition: .asn, onlyMonth: month)
     }
     /// Told which country database location rules should be evaluated with, at once and after every change.
     @ObservationIgnored public var onCountryDatabaseChanged: ((URL?) -> Void)? {

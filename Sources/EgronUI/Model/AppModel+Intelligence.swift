@@ -79,7 +79,7 @@ extension AppModel {
 
     /// Ask the model about a connection that was recorded or is waiting in an alert.
     public func askAIAbout(connection: Connection, id: String) { askAI(id: id, facts: connectionFacts(connection)) }
-    public func askAIAbout(alert: PendingAlert, id: String) { askAI(id: id, facts: Self.alertFacts(alert)) }
+    public func askAIAbout(alert: PendingAlert, id: String) { askAI(id: id, facts: alertFacts(alert)) }
 
     public func clearAIExplanation(for id: String) { aiExplanations.removeValue(forKey: id); aiRecommendations.removeValue(forKey: id) }
 
@@ -145,12 +145,21 @@ extension AppModel {
         return lines.joined(separator: "\n")
     }
 
-    private static func alertFacts(_ a: PendingAlert) -> String {
+    func alertFacts(_ a: PendingAlert) -> String {
+        let insight = alertInsight(for: a)
         var lines = [
             "App: \(a.app.name)",
             "Wants: \(a.endpoint.displayHost) port \(a.endpoint.port) (\(a.endpoint.transport.title), \(a.direction.title))",
             "Attempts so far: \(a.attemptCount)",
+            "Address: \(a.endpoint.ip)",
+            "Signature: \(a.app.signing.summary)",
         ]
+        if let name = insight.reverseName { lines.append("Reverse DNS name (chosen by the address owner): \(name)") }
+        if let owner = insight.owner { lines.append("Network owner: \(owner.organization), AS\(owner.number)") }
+        if let match = insight.tracker { lines.append("Known tracker: \(match.tracker.name) by \(match.tracker.company), \(match.tracker.category.title)") }
+        if let verdict = threatVerdicts[a.endpoint.ip] {
+            lines.append("Reputation (\(verdict.provider.title)): \(verdict.status.rawValue), \(verdict.detail)")
+        }
         if let geo = a.endpoint.geo, !geo.isLocal { lines.append("Where: \(geo.city.isEmpty ? geo.country : geo.city), \(geo.country)") }
         return lines.joined(separator: "\n")
     }

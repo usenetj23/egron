@@ -19,6 +19,7 @@ public final class GeoIPLibrary: GeoIPResolving, @unchecked Sendable {
     private let lock = NSLock()
     private var current: (geo: MMDBGeoIP, info: Info)?
     private var country: URL?
+    private var owners: URL?
 
     public init(userFolder: URL, bundledFiles: [URL], worldMap: WorldMap) {
         self.userFolder = userFolder
@@ -31,6 +32,8 @@ public final class GeoIPLibrary: GeoIPResolving, @unchecked Sendable {
 
     /// The newest country-level database, the one location rules are evaluated with.
     public var countryDatabaseURL: URL? { lock.withLock { country } }
+    /// The network owner (ASN) database, which answers no locations.
+    public var ownerDatabaseURL: URL? { lock.withLock { owners } }
 
     public var downloadedFileURL: URL { userFolder.appendingPathComponent(CityDatabase.fileName) }
 
@@ -47,14 +50,16 @@ public final class GeoIPLibrary: GeoIPResolving, @unchecked Sendable {
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
         let downloaded = downloadedFileURL.standardizedFileURL
         var loaded: [(geo: MMDBGeoIP, info: Info)] = []
+        var newestOwners: URL?
         for url in userFiles + bundledFiles {
             guard let geo = try? MMDBGeoIP(databaseURL: url, worldMap: worldMap) else { continue }
+            if geo.databaseType.localizedCaseInsensitiveContains("asn") { newestOwners = url; continue }
             loaded.append((geo, Info(databaseType: geo.databaseType, buildDate: geo.buildDate, isCityLevel: geo.isCityLevel,
                                      url: url, isDownloaded: url.standardizedFileURL == downloaded)))
         }
         let best = loaded.filter(\.info.isCityLevel).max { $0.info.buildDate < $1.info.buildDate } ?? loaded.first
         let newestCountry = loaded.filter { !$0.info.isCityLevel }.max { $0.info.buildDate < $1.info.buildDate }
-        lock.withLock { current = best; country = newestCountry?.info.url }
+        lock.withLock { current = best; country = newestCountry?.info.url; owners = newestOwners }
         return best?.info
     }
 

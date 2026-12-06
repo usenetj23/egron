@@ -5,7 +5,7 @@ import Foundation
 public enum CityDatabase {
     /// DB-IP publishes both levels the same way. The country one is small enough to hand to the filter extension.
     public enum Edition: String, Sendable {
-        case city, country
+        case city, country, asn
         public var fileName: String { "dbip-\(rawValue)-lite.mmdb" }
     }
 

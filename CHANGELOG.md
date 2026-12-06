@@ -6,6 +6,9 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **Richer connection prompts.** The prompt names the network owner (DB-IP ASN Lite, offline), the host name, a
+  known tracker behind it and a suggestion learned on the Mac from your own rules. With a model configured it can
+  explain the connection. Answers can now last 15 minutes, 1 hour or 24 hours.
 - **Location rules.** Rules can apply to chosen countries, or to every country except them, picked from a list with
   flags. The filter enforces them with the DB-IP Country Lite database, which Settings > Locations can update, by
   hand or monthly. Local network addresses are never matched by a location condition.

@@ -58,10 +58,10 @@ struct LocationsSettings: View {
                         }
                         .disabled(model.isUpdatingCountryDatabase)
                     } label: {
-                        Text("Country database for rules")
+                        Text("Country and network owner databases")
                         Text(countryDatabaseStatus)
                     }
-                    Toggle("Update the country database monthly", isOn: model.setting(\.updateCountryDatabaseMonthly))
+                    Toggle("Update these databases monthly", isOn: model.setting(\.updateCountryDatabaseMonthly))
                 }
                 LabeledContent {
                     Button("Reveal in Finder") { model.revealGeoIPFolder() }

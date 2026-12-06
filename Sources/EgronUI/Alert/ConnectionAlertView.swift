@@ -104,6 +104,7 @@ private struct AlertCard: View {
             subject
             changedProgramWarning
             detailsCard
+            AlertInsightView(alert: alert)
             scopeControls
             footer
         }
@@ -111,6 +112,7 @@ private struct AlertCard: View {
         .frame(width: ConnectionAlertView.cardWidth)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("New connection alert")
+        .task { await model.prepareAlertInsight(for: alert) }
     }
 
     // MARK: - Header
@@ -273,7 +275,7 @@ private struct AlertCard: View {
                 .help(serverOptions.first { $0.0 == serverScope }?.1 ?? "")
             HStack(alignment: .top, spacing: 12) {
                 ScopePicker(title: "Port", options: [(.one, String(alert.endpoint.port)), (.any, "Any")], selection: $portScope)
-                ScopePicker(title: "Remember", options: AlertDecision.Remember.allCases.map { ($0, $0.title) }, selection: $remember)
+                ScopePicker(title: "Remember", options: AlertDecision.Remember.allCases.map { ($0, $0.title) }, selection: $remember, style: .menu)
             }
             Text(decision.summary(for: alert))
                 .font(.callout).foregroundStyle(.secondary)
