@@ -273,8 +273,8 @@ public struct RuleEngine: Sendable {
             if best == nil || c.beats(best!) { best = c }
         }
         // Incoming connections are matched by address only: the caller's name is whatever its own DNS says.
-        if let hit = blocklistIndex.match(host: request.direction == .outgoing ? request.host : nil, ip: request.ip),
-           applies(hit, to: request) {
+        if let hit = blocklistIndex.match(host: request.direction == .outgoing ? request.host : nil, ip: request.ip,
+                                          where: { applies($0, to: request) }) {
             let c = Candidate(blocklist: hit)
             if best == nil || c.beats(best!) { best = c }
         }

@@ -308,6 +308,17 @@ import Testing
         #expect(e.evaluate(F.req(F.node, host: "ads.ads.example")).action == .allow)
     }
 
+    @Test func aBrowsersOnlyEntryDoesNotHideAnAllAppsEntryForAnotherApp() {
+        // The narrower entry sits in a list that does not apply to Slack, so the broader one in the other list decides.
+        let browsers = F.blocklist(["host.ads.example"], name: "Browsers", scope: .browsersOnly)
+        let everyone = F.blocklist(["*.ads.example"], name: "Everyone", scope: .allApps)
+        for order in [[browsers, everyone], [everyone, browsers]] {
+            let e = F.engine([], blocklists: order, mode: .silentAllow)
+            #expect(e.evaluate(F.req(F.slack, host: "host.ads.example")).matchedBlocklistID == everyone.id)
+            #expect(e.evaluate(F.req(F.safari, host: "host.ads.example")).matchedBlocklistID == browsers.id)
+        }
+    }
+
     @Test func allAppsListStillBlocksEveryApp() {
         let bl = F.blocklist(["*.ads.example"], scope: .allApps)
         let e = F.engine([], blocklists: [bl], mode: .silentAllow)

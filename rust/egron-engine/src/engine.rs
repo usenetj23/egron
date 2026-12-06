@@ -384,15 +384,15 @@ impl Engine {
         ra.map(|r| r.id).unwrap_or(0) > rb.map(|r| r.id).unwrap_or(0)
     }
 
-    /// With `rank`, the highest list among those that apply. Without, the narrowest entry whatever its list, and only
-    /// then is its list's scope looked at, as `RuleEngine.strongest` does.
+    /// With `rank`, the highest list among those that apply. Without, the narrowest entry among them. A list that
+    /// does not apply to this application never hides one that does.
     fn blocklist_hit(&self, c: &Ctx, rank: Option<&HashMap<Id, usize>>) -> Option<Hit> {
         let r = c.r;
         let host = if r.incoming { None } else { r.host };
         let mut best: Option<Hit> = None;
         let mut browser: Option<bool> = None;
         self.blocklist.visit(host, c.ip, |hit| {
-            if rank.is_some() && self.browsers_only.get(&self.blocklist.list_id(hit.source.list)).copied().unwrap_or(false) && !*browser.get_or_insert_with(|| is_browser(r)) {
+            if self.browsers_only.get(&self.blocklist.list_id(hit.source.list)).copied().unwrap_or(false) && !*browser.get_or_insert_with(|| is_browser(r)) {
                 return;
             }
             if let Some(current) = best {
@@ -428,7 +428,7 @@ impl Engine {
                 best = Some(cand);
             }
         }
-        if let Some(hit) = self.blocklist_hit(c, None).filter(|h| !self.browsers_only.get(&self.blocklist.list_id(h.source.list)).copied().unwrap_or(false) || is_browser(c.r)) {
+        if let Some(hit) = self.blocklist_hit(c, None) {
             let cand = Self::blocklist_candidate(hit);
             if best.as_ref().map(|b| self.beats(&cand, b)).unwrap_or(true) {
                 best = Some(cand);
