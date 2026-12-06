@@ -3,7 +3,7 @@ import Testing
 @testable import EgronCore
 
 /// Answers the requests of one `URLSession` with canned HTTP responses (test transport only) and records them.
-final class PolarTestTransport: URLProtocol, @unchecked Sendable {
+final class PolarTestTransport: URLProtocol {
     struct Reply { var status: Int; var body: String }
     private static let lock = NSLock()
     nonisolated(unsafe) private static var replies: [String: Reply] = [:]

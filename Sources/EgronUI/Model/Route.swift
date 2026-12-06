@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The app's sections. `AppModel.route` decides what the main window shows.
 public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
-    case networkMonitor, traffic, map, rules, applications, profiles, blocklists, trackers
+    case networkMonitor, traffic, map, alerts, rules, applications, profiles, blocklists, trackers
 
     public var id: String { rawValue }
 
@@ -11,6 +11,7 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .networkMonitor: "Network Monitor"
         case .traffic: "Traffic"
         case .map: "Map"
+        case .alerts: "Alerts"
         case .rules: "Rules"
         case .applications: "Applications"
         case .profiles: "Profiles"
@@ -24,6 +25,7 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .networkMonitor: "waveform.path.ecg"
         case .traffic: "chart.bar.xaxis"
         case .map: "globe.americas"
+        case .alerts: "bell.badge"
         case .rules: "list.bullet.rectangle"
         case .applications: "square.grid.2x2"
         case .profiles: "person.crop.circle"
@@ -34,7 +36,7 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
 
     public var section: String {
         switch self {
-        case .networkMonitor, .traffic, .map, .trackers: "Monitor"
+        case .networkMonitor, .traffic, .map, .alerts, .trackers: "Monitor"
         case .rules, .applications, .profiles, .blocklists: "Firewall"
         }
     }
@@ -53,10 +55,10 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
     public var shortcutKey: KeyEquivalent? {
         switch self {
         case .networkMonitor: "1"; case .traffic: "2"; case .map: "3"; case .rules: "4"
-        case .applications: "5"; case .profiles: "6"; case .blocklists: "7"; case .trackers: "8"
+        case .applications: "5"; case .profiles: "6"; case .blocklists: "7"; case .alerts: "9"; case .trackers: "8"
         }
     }
 
-    public static let monitorRoutes: [Route] = [.networkMonitor, .traffic, .map, .trackers]
+    public static let monitorRoutes: [Route] = [.networkMonitor, .traffic, .map, .alerts, .trackers]
     public static let firewallRoutes: [Route] = [.rules, .applications, .profiles, .blocklists]
 }

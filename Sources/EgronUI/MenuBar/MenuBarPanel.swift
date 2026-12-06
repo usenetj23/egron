@@ -34,7 +34,6 @@ enum MenuBarMetrics {
 
 struct MenuBarPanel: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         VStack(alignment: .leading, spacing: MenuBarMetrics.spacing) {
@@ -49,22 +48,38 @@ struct MenuBarPanel: View {
         }
         .padding(MenuBarMetrics.padding)
         .frame(width: MenuBarMetrics.width, height: MenuBarMetrics.height, alignment: .top)
-        // Navigation methods open the main window through `windowOpener`, so it must be installed.
-        .onAppear { if model.windowOpener == nil { model.installWindowOpener(openWindow) } }
+        // Navigation goes through `model.windowOpener`/`openWindowByID`, which the window
+        // scenes install. This panel must not declare `@Environment(\.openWindow)` itself:
+        // MenuBarExtra's hosting environment lacks that key and updating the property traps.
     }
 }
 
-/// The Egron mark in the menu bar, dimmed while protection is paused. Same size either way, so nothing shifts.
+/// The Egron mark in the menu bar, dimmed while protection is paused, a padlock while lockdown is on.
+/// Same size either way, so nothing shifts.
 public struct MenuBarIcon: View {
     @Environment(AppModel.self) private var model: AppModel?
 
     public init() {}
 
     private var isPaused: Bool { model.map { $0.pause != nil && $0.status.isFiltering } ?? false }
+    private var isLocked: Bool { model?.isLockdownEnforced ?? false }
 
     public var body: some View {
-        Image(nsImage: Self.image(paused: isPaused))
-            .accessibilityLabel(isPaused ? "Egron, protection paused" : "Egron")
+        if isLocked {
+            // A lockdown has to be visible without opening the panel — that is the point
+            // of a panic switch: you check from across the room that it is still on.
+            Image(systemName: "lock.fill")
+                .accessibilityLabel("Egron, lockdown is on")
+        } else if let model, model.settings.menuBarDisplay == .rates {
+            let paused = isPaused
+            Image(nsImage: MenuBarSpeedImage.image(history: model.speedHistory, received: model.liveInRate,
+                                                   sent: model.liveOutRate, mode: model.mode, paused: paused))
+                .accessibilityLabel(MenuBarSpeedImage.accessibilityText(received: model.liveInRate, sent: model.liveOutRate,
+                                                                        mode: model.mode, paused: paused))
+        } else {
+            Image(nsImage: Self.image(paused: isPaused))
+                .accessibilityLabel(isPaused ? "Egron, protection paused" : "Egron")
+        }
     }
 
     private static func image(paused: Bool) -> NSImage {

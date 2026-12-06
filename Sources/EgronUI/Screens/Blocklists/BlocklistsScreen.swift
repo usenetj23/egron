@@ -9,7 +9,6 @@ struct BlocklistsScreen: View {
     @State private var removalTarget: UUID?
     @State private var isDropTargeted = false
     @State private var importsInFlight = 0
-    @State private var showsSubscribe = false
 
     var body: some View {
         @Bindable var model = model
@@ -36,7 +35,6 @@ struct BlocklistsScreen: View {
             BlocklistInspector(listID: model.selectedBlocklistID, onRemove: { removalTarget = $0 })
                 .inspectorColumnWidth(min: 280, ideal: 300, max: 420)
         }
-        .sheet(isPresented: $showsSubscribe) { BlocklistSubscribeSheet(onSubscribed: show) }
         .confirmationDialog(removalTitle, isPresented: Binding(get: { removalTarget != nil }, set: { if !$0 { removalTarget = nil } }),
                             titleVisibility: .visible, presenting: removalTarget) { id in
             Button("Remove List", role: .destructive) { model.removeBlocklist(id) }
@@ -207,7 +205,7 @@ struct BlocklistsScreen: View {
 
     private func chooseSubscription() {
         guard model.requirePro(.blocklists) else { return }
-        showsSubscribe = true
+        model.blocklistSubscribeRequested = true
     }
 
     private func chooseAndImport() {

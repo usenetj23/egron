@@ -62,7 +62,8 @@ struct MenuBarHeader: View {
                 .accessibilityHint(detail ?? "")
             }
             Spacer(minLength: 8)
-            Toggle("Network filter", isOn: Binding(get: { model.filterEnabled }, set: { model.setFilterEnabled($0) }))
+            Toggle("Network filter", isOn: Binding(get: { model.filterEnabled }, set: { model.setFilterEnabled($0, by: .user) }))
+                .disabled(model.isSettingsLocked && model.filterEnabled)
                 .toggleStyle(.switch).labelsHidden()
                 .help(model.filterEnabled ? "Turn the network filter off" : "Turn the network filter on")
         }
@@ -131,9 +132,11 @@ struct MenuBarModeCard: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(alignment: .top, spacing: 6) {
                     ForEach(OperatingMode.allCases) { mode in
-                        ModeButton(mode: mode, isSelected: model.mode == mode) { model.setMode(mode) }
+                        ModeButton(mode: mode, isSelected: model.mode == mode) { model.setMode(mode, by: .user) }
                     }
                 }
+                .disabled(model.isSettingsLocked)
+                .help(model.isSettingsLocked ? "Settings are locked. Unlock them in Settings to change the mode." : "")
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel("Operating mode")
                 Text(model.mode.summary)
@@ -145,14 +148,16 @@ struct MenuBarModeCard: View {
     }
 }
 
+extension OperatingMode {
+    var tint: Color {
+        switch self { case .alert: Theme.accent; case .silentAllow: Theme.allowed; case .silentDeny: Theme.denied }
+    }
+}
+
 private struct ModeButton: View {
     let mode: OperatingMode
     let isSelected: Bool
     let action: () -> Void
-
-    private var tint: Color {
-        switch mode { case .alert: Theme.accent; case .silentAllow: Theme.allowed; case .silentDeny: Theme.denied }
-    }
 
     var body: some View {
         Button(action: action) {
@@ -161,8 +166,8 @@ private struct ModeButton: View {
                     .font(.system(size: 19, weight: .medium))
                     .foregroundStyle(isSelected ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
                     .frame(width: 44, height: 44)
-                    .background(Circle().fill(isSelected ? AnyShapeStyle(tint) : AnyShapeStyle(.fill.tertiary)))
-                    .shadow(color: isSelected ? tint.opacity(0.35) : .clear, radius: 5, y: 2)
+                    .background(Circle().fill(isSelected ? AnyShapeStyle(mode.tint) : AnyShapeStyle(.fill.tertiary)))
+                    .shadow(color: isSelected ? mode.tint.opacity(0.35) : .clear, radius: 5, y: 2)
                 Text(mode.title)
                     .font(.caption.weight(.semibold))
                     .foregroundStyle(.primary)
@@ -304,7 +309,6 @@ private struct CardTitle<Accessory: View>: View {
 
 struct MenuBarRecentlyDenied: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         let denied = Array(model.recentlyDenied(limit: MenuBarMetrics.rowCount))
@@ -313,8 +317,7 @@ struct MenuBarRecentlyDenied: View {
                 CardTitle(title: "Recently Denied") {
                     HStack(spacing: 10) {
                         Button("What Was Blocked…") {
-                            NSApp.activate(ignoringOtherApps: true)
-                            openWindow(id: AppModel.whatWasBlockedWindowID)
+                            model.openWindow(id: AppModel.whatWasBlockedWindowID)
                         }
                         .help("Review what was denied in the last hour")
                         Button("Show all") { model.showDeniedInMonitor() }
@@ -394,16 +397,28 @@ struct MenuBarMostActive: View {
 
 struct MenuBarFooter: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         HStack(spacing: 6) {
             footerButton(.networkMonitor)
             footerButton(.rules)
+            Button {
+                model.setLockdown(!model.lockdown, by: .user)
+            } label: {
+                Image(systemName: model.lockdown ? "lock.fill" : "lock.open")
+                    .foregroundStyle(model.lockdown ? Theme.denied : Color.secondary)
+            }
+            .glassButton()
+            .buttonBorderShape(.circle)
+            .fixedSize()
+            // Engaging lockdown always works; lifting it is a settings change the lock guards.
+            .disabled(model.isSettingsLocked && model.lockdown)
+            .help(model.lockdown ? "Lift lockdown: only Allow rules pass right now"
+                                 : "Lockdown: cut every connection except Allow rules and the local network")
+            .accessibilityLabel(model.lockdown ? "Lift lockdown" : "Start lockdown")
             Menu {
                 Button("Settings…") {
-                    NSApp.activate(ignoringOtherApps: true)
-                    openSettings()
+                    model.openSettingsWindow()
                 }
                 .keyboardShortcut(",", modifiers: .command)
                 ReportProblemMenu(model: model)

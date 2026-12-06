@@ -24,7 +24,8 @@ extension AppModel {
     public func matchesSearch(_ c: Connection) -> Bool {
         let q = searchText.trimmingCharacters(in: .whitespaces).lowercased()
         guard !q.isEmpty else { return true }
-        var hay = [c.app.name, c.endpoint.host ?? "", c.endpoint.ip, String(c.endpoint.port), c.endpoint.transport.title,
+        // The resolved reverse-DNS name is what the monitor shows for an unnamed address, so it is searchable too.
+        var hay = [c.app.name, c.endpoint.host ?? "", resolvedHosts[c.endpoint.ip] ?? "", c.endpoint.ip, String(c.endpoint.port), c.endpoint.transport.title,
                    PortServices.name(for: c.endpoint.port) ?? ""]
         if settings.showLocations { hay += [c.endpoint.geo?.city ?? "", c.endpoint.geo?.country ?? "", c.endpoint.geo?.countryCode ?? ""] }
         return hay.contains { $0.lowercased().contains(q) }
@@ -271,6 +272,14 @@ extension AppModel {
 
     public func recentlyDenied(limit: Int = 3) -> [Connection] {
         connections.filter(\.isDenied).prefix(limit).map { $0 }
+    }
+
+    /// Denials inside the window — the menu bar's blocked counter counts connection
+    /// records whose last activity is recent, not a cumulative session total.
+    public func deniedCount(last interval: TimeInterval, now: Date = Date()) -> Int {
+        connections.reduce(0) { total, connection in
+            connection.isDenied && now.timeIntervalSince(connection.lastSeen) <= interval ? total + 1 : total
+        }
     }
 
     public func mostActive(limit: Int = 3) -> [(app: AppIdentity, rate: Double, share: Double)] {

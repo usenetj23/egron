@@ -24,11 +24,15 @@ enum Fx {
     }
 
     static func engine(_ rules: [Rule], groups: [RuleGroup]? = nil, blocklists: [Blocklist] = [], appGroups: [AppGroup] = [],
-                       profile: Profile? = nil, mode: OperatingMode = .alert) -> RuleEngine {
-        RuleEngine(rules: rules, groups: groups ?? [group], blocklists: blocklists, appGroups: appGroups, profile: profile, mode: mode)
+                       profile: Profile? = nil, mode: OperatingMode = .alert,
+                       countryLookup: (@Sendable (String) -> String?)? = nil) -> RuleEngine {
+        RuleEngine(rules: rules, groups: groups ?? [group], blocklists: blocklists, appGroups: appGroups, profile: profile, mode: mode,
+                   countryLookup: countryLookup)
     }
 
-    static func blocklist(_ entries: [String], name: String = "Trackers", enabled: Bool = true) -> Blocklist {
-        Blocklist(name: name, source: .imported(path: "/tmp/x.list"), isEnabled: enabled, entries: entries.compactMap(BlocklistEntry.init))
+    static func blocklist(_ entries: [String], name: String = "Trackers", enabled: Bool = true,
+                          scope: BlocklistScope = .allApps) -> Blocklist {
+        Blocklist(name: name, source: .imported(path: "/tmp/x.list"), isEnabled: enabled,
+                  entries: entries.compactMap(BlocklistEntry.init), scope: scope)
     }
 }

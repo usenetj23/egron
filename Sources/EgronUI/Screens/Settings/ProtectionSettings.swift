@@ -7,10 +7,14 @@ struct ProtectionSettings: View {
     var body: some View {
         Form {
             Section {
-                Picker("When no rule matches", selection: Binding(get: { model.mode }, set: { model.setMode($0) })) {
+                Picker("When no rule matches", selection: Binding(get: { model.mode }, set: { model.setMode($0, by: .user) })) {
                     ForEach(OperatingMode.allCases) { Text($0.title).tag($0) }
                 }
-                Toggle("Filter connections", isOn: Binding(get: { model.filterEnabled }, set: { model.setFilterEnabled($0) }))
+                Toggle("Filter connections", isOn: Binding(get: { model.filterEnabled }, set: { model.setFilterEnabled($0, by: .user) }))
+                Toggle(isOn: Binding(get: { model.lockdown }, set: { model.setLockdown($0, by: .user) })) {
+                    Text("Lockdown").foregroundStyle(model.lockdown ? Theme.denied : .primary)
+                }
+                Toggle("Lockdown automatically on critical findings", isOn: model.setting(\.autoLockdownOnCritical))
                 pauseRow
                 Toggle("Switch profiles automatically", isOn: model.setting(\.switchProfilesAutomatically))
             } header: {
@@ -29,6 +33,10 @@ struct ProtectionSettings: View {
             Section("Incoming Connections") {
                 Toggle("Allow incoming connections from the local network", isOn: model.setting(\.allowIncomingFromLocalNetwork))
             }
+            ProtectionHealthSection()
+            AttackPatternSection()
+            TripwireSection()
+            DNSProtectionSection()
         }
         .formStyle(.grouped)
     }

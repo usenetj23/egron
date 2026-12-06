@@ -163,6 +163,15 @@ private struct MonitorRowMenu: View {
             Divider()
             Button("Copy Address", systemImage: "doc.on.doc") { copy(c.endpoint.ip) }
             if let host = c.endpoint.host { Button("Copy Host Name") { copy(host) } }
+            Button("Export PCAP (flow metadata)…", systemImage: "doc.text.magnifyingglass") { PCAPExport.run(for: c, in: model) }
+            Button("Capture Live Packets (60 s)…", systemImage: "antenna.radiowaves.left.and.right") { PCAPExport.captureLive(for: c, in: model) }
+            if model.aiConfigured {
+                Divider()
+                Button("Explain with AI", systemImage: "sparkles") {
+                    model.selectedConnectionID = c.id
+                    model.askAIAbout(connection: c, id: c.id)
+                }
+            }
         } else {
             if let app = row.app {
                 Button("Allow All Connections…", systemImage: "checkmark.circle") { vm.appDecision = AppDecisionRequest(app: app, action: .allow) }
@@ -214,6 +223,14 @@ private struct MonitorEmptyView: View {
             }
         case .noSearchResults(let term):
             ContentUnavailableView.search(text: term)
+        case .focusedOnApp(let ref):
+            ContentUnavailableView {
+                Label("No Connections for \(AppDisplayName.resolve(ref))", systemImage: "binoculars")
+            } description: {
+                Text("\(AppDisplayName.resolve(ref)) has not used the network in this range.")
+            } actions: {
+                Button("Show All Apps") { model.monitorFocusApp = nil }
+            }
         case .filtered:
             ContentUnavailableView {
                 Label("No Matching Connections", systemImage: "line.3.horizontal.decrease.circle")

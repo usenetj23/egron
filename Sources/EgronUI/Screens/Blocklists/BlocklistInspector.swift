@@ -35,6 +35,15 @@ struct BlocklistInspector: View {
                     }
                 }
                 Toggle("Enabled", isOn: model.blocklistEnabledBinding(list.id))
+                Picker("Blocks", selection: model.blocklistScopeBinding(list.id)) {
+                    ForEach(BlocklistScope.allCases, id: \.self) { scope in
+                        Text(scope.title).tag(scope)
+                    }
+                }
+                if list.scope == .browsersOnly {
+                    Text("Only browser connections are blocked by this list; other apps keep reaching these servers.")
+                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
             }
 
             Section("Details") {

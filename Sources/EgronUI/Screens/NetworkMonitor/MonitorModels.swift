@@ -36,5 +36,7 @@ enum MonitorEmptyReason: Equatable {
     case noConnections
     case outOfRange(TrafficRange)
     case noSearchResults(String)
+    /// The monitor is focused on one application and that app has no connections in range.
+    case focusedOnApp(AppRef)
     case filtered
 }

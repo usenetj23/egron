@@ -11,11 +11,13 @@ extension RuleEngine.Configuration {
         for rule in rules {
             h.combine(rule.id); h.combine(rule.name); h.combine(rule.action); h.combine(rule.condition); h.combine(rule.isEnabled)
             h.combine(rule.createdAt); h.combine(rule.lifetime); h.combine(rule.groupID); h.combine(rule.isPriority)
+            h.combine(rule.exceptionForBlocklistID); h.combine(rule.isUnapproved)
         }
         h.combine(groups); h.combine(appGroups); h.combine(profile); h.combine(mode); h.combine(filterEnabled)
-        h.combine(allowIncomingFromLocalNetwork); h.combine(pause)
+        h.combine(allowIncomingFromLocalNetwork); h.combine(pause); h.combine(lockdown); h.combine(monitorOnly)
         for list in blocklists {
             h.combine(list.id); h.combine(list.name); h.combine(list.isEnabled); h.combine(list.entries.count); h.combine(list.updatedAt)
+            h.combine(list.scope)
         }
         return h.finalize()
     }
@@ -25,8 +27,12 @@ extension RuleEngine.Configuration {
 public final class CachedRuleEvaluator: RuleEvaluating, @unchecked Sendable {
     private let lock = NSLock()
     private var compiled: (fingerprint: Int, engine: RuleEngine)?
+    /// Resolves remote IPs to country codes for geo rule conditions; nil keeps geo rules inert.
+    private let countryLookup: (@Sendable (String) -> String?)?
 
-    public init() {}
+    public init(countryLookup: (@Sendable (String) -> String?)? = nil) {
+        self.countryLookup = countryLookup
+    }
 
     public func engine(for configuration: FilterConfiguration) -> RuleEngine {
         let fingerprint = configuration.fingerprint
@@ -34,7 +40,7 @@ public final class CachedRuleEvaluator: RuleEvaluating, @unchecked Sendable {
         let previous = compiled
         lock.unlock()
         if let previous, previous.fingerprint == fingerprint { return previous.engine }
-        let engine = RuleEngine(configuration, reusing: previous?.engine)
+        let engine = RuleEngine(configuration, reusing: previous?.engine, countryLookup: countryLookup)
         lock.lock()
         compiled = (fingerprint, engine)
         lock.unlock()

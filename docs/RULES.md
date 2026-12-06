@@ -9,7 +9,7 @@ A rule is considered only if all of these hold:
 2. its group is enabled in the **active profile** (no active profile = every enabled group applies);
 3. it is not expired (`RuleLifetime.until(date)` in the past is skipped; `untilQuit` / `untilRestart` rules are removed by `AppModel`:
    an `untilQuit` rule ends when the app's last watched process exits, command-line tools included (`ProcessExitWatcher`));
-4. all of its conditions match: app (signature or path, app group, or Apple services), server (host, domain, CIDR/IP), port, protocol (QUIC counts as UDP), direction, interface.
+4. all of its conditions match: app (signature or path, app group, or Apple services), server (host, domain, CIDR/IP), port, protocol (QUIC counts as UDP), direction, interface, geographic scope (see section 8).
 
 App by signature: the bundle identifier must match **and** the running code's signature must validate and belong to the rule's
 team. A rule without a team is for Apple's own software (Apple platform code has no team identifier), so it needs Apple's signature;
@@ -83,6 +83,20 @@ Incoming: the active profile's incoming default (deny if there is no profile). F
 ## 7. Verdict
 `Verdict { action, source (.rule / .blocklist / .modeDefault / .incomingDefault / .oneTimeDecision / .filterDisabled / .paused), reason }`.
 `reason` is human readable, e.g. `Allow Slack → any server in slack.com`.
+
+## 8. Geographic scope (geo)
+`RuleCondition.geo` restricts a rule to remote addresses whose country (ISO 3166-1 alpha-2) is in `GeoMatcher.countries`
+(or not in `GeoMatcher.except`; `.any` skips the check). A rule with a geo condition is *more specific* than one without
+(geo counts among the non-wildcard extras in section 2's specificity order), so `Allow Slack → any server in RU` cannot
+leak to non-Russian addresses while `Allow any app → any server` still wins elsewhere.
+
+Country lookup happens in the **app**, against an offline GeoIP database injected as a closure
+(`CachedRuleEvaluator.countryLookup`); nothing is sent to a third party to evaluate geo rules. The system **filter extension
+carries no GeoIP database**: there a geo condition never matches, so geo rules are *fail-inert* inside the extension and only
+affect the app-side evaluation. A rule that must enforce geographically everywhere belongs in the extension's own scope.
+
+Country codes are validated in the rule editor (`RuleDraft.build` rejects unknown codes); the engine does not silently
+normalize or drop them.
 
 ## Note on the design artboards
 The Rules artboard says an app-specific allow for a domain "would still be overridden" by an any-app deny at equal specificity.

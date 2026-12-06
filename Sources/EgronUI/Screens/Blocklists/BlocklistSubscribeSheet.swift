@@ -9,6 +9,8 @@ struct BlocklistSubscribeSheet: View {
 
     @State private var address = ""
     @State private var name = ""
+    @State private var authUsername = ""
+    @State private var apiKey = ""
     @State private var inFlight: Set<URL> = []
     @State private var failure: ModelError?
 
@@ -28,6 +30,12 @@ struct BlocklistSubscribeSheet: View {
                         .textContentType(.URL)
                         .onSubmit(subscribeToAddress)
                     TextField("Name", text: $name, prompt: Text("Optional"))
+                    DisclosureGroup("Authenticated feed (optional)") {
+                        TextField("Username", text: $authUsername, prompt: Text("Only when the feed needs one"))
+                        SecureField("API key", text: $apiKey)
+                        Text("For feeds that demand credentials (a Sekoia IOC Collection, for example). Paste its export URL, like https://api.sekoia.io/v2/inthreat/collections/<feed-id>/objects?format=text&limit=10000&skip_expired=true&include_revoked=false, plus the API key. Sekoia authenticates with any username and the API key as the password. The key stays on this Mac and is only sent to this address.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                     HStack {
                         Text("Plain domains, hosts files, *.domain wildcards, ||domain^ rules, addresses and ranges. HTTPS only.")
                             .font(.caption).foregroundStyle(.secondary)
@@ -65,7 +73,7 @@ struct BlocklistSubscribeSheet: View {
             } else if subscribed {
                 Label("Subscribed", systemImage: "checkmark").labelStyle(.titleAndIcon).foregroundStyle(.secondary)
             } else {
-                Button("Subscribe") { subscribe(offer.url, name: offer.name) }
+                Button("Subscribe") { subscribe(offer.url, name: offer.name, csvColumn: offer.csvColumn) }
             }
         }
         .padding(.vertical, 2)
@@ -81,19 +89,26 @@ struct BlocklistSubscribeSheet: View {
             return
         }
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        subscribe(url, name: trimmed.isEmpty ? nil : trimmed) {
+        subscribe(url, name: trimmed.isEmpty ? nil : trimmed, feedAuth: feedAuth) {
             address = ""
             name = ""
         }
     }
 
-    private func subscribe(_ url: URL, name: String?, then done: @escaping () -> Void = {}) {
+    /// The credentials to send with an address subscription, nil when the key field is empty.
+    private var feedAuth: FeedAuth? {
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !key.isEmpty else { return nil }
+        return FeedAuth(username: authUsername.trimmingCharacters(in: .whitespacesAndNewlines), apiKey: key)
+    }
+
+    private func subscribe(_ url: URL, name: String?, feedAuth: FeedAuth? = nil, csvColumn: Int? = nil, then done: @escaping () -> Void = {}) {
         guard model.requirePro(.blocklists), !inFlight.contains(url) else { return }
         inFlight.insert(url)
         Task {
             defer { inFlight.remove(url) }
             do {
-                let list = try await model.subscribeToBlocklist(url: url, name: name)
+                let list = try await model.subscribeToBlocklist(url: url, name: name, feedAuth: feedAuth, csvColumn: csvColumn)
                 done()
                 onSubscribed(list.id)
             } catch {

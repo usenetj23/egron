@@ -1,4 +1,9 @@
 import Foundation
+import os
+
+/// Load-time decode failures are logged here instead of thrown: one bad row must not take
+/// the whole library down (see `loadSnapshot`).
+private let storeLog = Logger(subsystem: "io.egron.app", category: "store")
 
 /// Everything persisted, loaded in one go at startup.
 public struct StoreSnapshot: Sendable {
@@ -17,6 +22,8 @@ public enum StoreKey {
     public static let mode = "mode"
     public static let activeProfileID = "activeProfileID"
     public static let filterEnabled = "filterEnabled"
+    /// IDS mode: rules are evaluated and recorded, but nothing is blocked.
+    public static let monitorOnly = "monitorOnly"
     /// Start of the local day that `Blocklist.blockedToday` counts (seconds since 1970), so the counters reset at midnight.
     public static let blockedTodayStart = "blockedTodayStart"
     public static let bootTime = "bootTime"
@@ -24,6 +31,18 @@ public enum StoreKey {
     public static let appleServicesOffered = "appleServicesOffered"
     /// The current `FilterPause` as JSON, absent when not paused.
     public static let pause = "pause"
+    /// Lockdown (panic mode) across restarts: "1" while engaged.
+    public static let lockdown = "lockdown"
+    /// JSON array of (process, provider) keys already reported as AI first contacts.
+    public static let aiSeenContacts = "aiSeenContacts"
+    /// User alert rules as a versioned JSON envelope (`CustomAlertRuleJSON`).
+    public static let customAlertRules = "customAlertRules"
+    /// JSON map of critical alert ids to the `occurredAt` that already triggered auto-lockdown,
+    /// notifications and webhooks.
+    public static let handledCriticalAlerts = "handledCriticalAlerts"
+    public static let lanBaseline = "lanBaseline"
+    /// Ransomware canary files Egron created (Security/Tripwire.swift), as TripwireMonitor JSON.
+    public static let tripwireCanaries = "tripwireCanaries"
     /// Set once the built-in Known Trackers list was created or offered, so an existing user is asked only once.
     public static let trackerListOffered = "trackerListOffered"
 }
@@ -58,6 +77,10 @@ public actor Store {
     public static var latestSchemaVersion: Int { migrations.count }
 
     private let db: SQLiteDatabase
+    /// The database file's URL, or nil for an in-memory store. Callers that place sibling files
+    /// (imported list files, exports) derive their location from this, never from `defaultURL()`.
+    /// Nonisolated: an immutable Sendable constant, safe to read from any isolation domain.
+    public nonisolated let url: URL?
     private let encoder: JSONEncoder = {
         let e = JSONEncoder(); e.dateEncodingStrategy = .secondsSince1970; e.outputFormatting = [.sortedKeys]; return e
     }()
@@ -69,9 +92,11 @@ public actor Store {
         switch location {
         case .memory:
             db = try SQLiteDatabase(path: ":memory:")
-        case .file(let url):
-            try FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-            db = try SQLiteDatabase(path: url.path)
+            url = nil
+        case .file(let fileURL):
+            try FileManager.default.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            db = try SQLiteDatabase(path: fileURL.path)
+            url = fileURL
             try db.execute("PRAGMA journal_mode = WAL")
             try db.execute("PRAGMA synchronous = NORMAL")
         }
@@ -123,7 +148,17 @@ public actor Store {
         s.rules = try db.query("SELECT json FROM rules ORDER BY group_id, sort_order, rowid", []) { try decoder.decode(Rule.self, from: $0.data(0)) }
         s.appGroups = try db.query("SELECT json FROM app_groups ORDER BY rowid", []) { try decoder.decode(AppGroup.self, from: $0.data(0)) }
         s.profiles = try db.query("SELECT json FROM profiles ORDER BY sort_order, rowid", []) { try decoder.decode(Profile.self, from: $0.data(0)) }
-        var lists = try db.query("SELECT json FROM blocklists ORDER BY sort_order, rowid", []) { try decoder.decode(Blocklist.self, from: $0.data(0)) }
+        // Per-row tolerance: a list this build cannot decode is skipped and logged, not fatal.
+        // The row stays in SQLite (saves are upserts by id), so a future format change degrades
+        // to "that list is missing" instead of "the app starts with an error and nothing loads".
+        // Decoding must happen inside the query callback — SQLRow is only valid there.
+        var lists = try db.query("SELECT json FROM blocklists ORDER BY sort_order, rowid", []) { row -> Blocklist? in
+            do { return try decoder.decode(Blocklist.self, from: row.data(0)) }
+            catch {
+                storeLog.error("Skipping undecodable blocklist row: \(error.localizedDescription, privacy: .public)")
+                return nil
+            }
+        }.compactMap { $0 }
         for i in lists.indices {
             let id = lists[i].id.uuidString
             lists[i].entries = try db.query("SELECT value FROM blocklist_entries WHERE list_id = ? ORDER BY value", [.text(id)]) { BlocklistEntry($0.text(0)) }.compactMap { $0 }

@@ -10,6 +10,9 @@ extension Blocklist {
     var sourceSymbol: String {
         switch source { case .imported: "doc.text"; case .builtIn: "shield.checkered"; case .remote: "link" }
     }
+    var isSubscription: Bool {
+        if case .remote = source { true } else { false }
+    }
     /// A subscribed list whose last download failed still blocks with its last good entries.
     var statusTitle: String { lastError != nil && isEnabled ? "Update failed" : status.title }
     var statusTone: TagLabel.Tone {
@@ -40,6 +43,18 @@ extension AppModel {
         Binding(get: { self.blocklists.first { $0.id == id }?.isEnabled ?? false },
                 set: { newValue in
                     if let l = self.blocklists.first(where: { $0.id == id }), l.isEnabled != newValue { self.toggleBlocklist(id) }
+                })
+    }
+
+    /// Scope of a list (every app vs browsers only) — “ads in browsers” control.
+    func blocklistScopeBinding(_ id: UUID) -> Binding<BlocklistScope> {
+        Binding(get: { self.blocklists.first { $0.id == id }?.scope ?? .allApps },
+                set: { newValue in
+                    guard let i = self.blocklists.firstIndex(where: { $0.id == id }),
+                          self.blocklists[i].scope != newValue else { return }
+                    self.blocklists[i].scope = newValue
+                    self.persist(.blocklist(self.blocklists[i], withEntries: false))
+                    self.pushConfiguration()
                 })
     }
 

@@ -204,6 +204,57 @@ import Testing
         #expect(e.evaluate(F.req(F.safari, host: "www.apple.com", ip: "192.0.2.80")).action == .allow)
     }
 
+    @Test func browsersOnlyListBlocksBrowsersAndIgnoresOtherApps() {
+        let bl = F.blocklist(["*.ads.example"], scope: .browsersOnly)
+        let e = F.engine([], blocklists: [bl], mode: .silentAllow)
+        // Safari is a known browser: the list blocks it.
+        #expect(e.evaluate(F.req(F.safari, host: "ads.ads.example")).action == .deny)
+        // Slack and node are not: the same list leaves them alone (“ads in browsers” semantics).
+        #expect(e.evaluate(F.req(F.slack, host: "ads.ads.example")).action == .allow)
+        #expect(e.evaluate(F.req(F.node, host: "ads.ads.example")).action == .allow)
+    }
+
+    @Test func allAppsListStillBlocksEveryApp() {
+        let bl = F.blocklist(["*.ads.example"], scope: .allApps)
+        let e = F.engine([], blocklists: [bl], mode: .silentAllow)
+        #expect(e.evaluate(F.req(F.safari, host: "ads.ads.example")).action == .deny)
+        #expect(e.evaluate(F.req(F.slack, host: "ads.ads.example")).action == .deny)
+        #expect(e.evaluate(F.req(F.node, host: "ads.ads.example")).action == .deny)
+    }
+
+    /// 198.18.x resolves to CN, 203.0.113.x to US, anything else is unknown.
+    static let geoLookup: @Sendable (String) -> String? = { ip in
+        ip.hasPrefix("198.18.") ? "CN" : (ip.hasPrefix("203.0.113.") ? "US" : nil)
+    }
+
+    @Test func geoCountriesRuleMatchesOnlyListedCountries() {
+        var rule = F.rule(.deny)
+        rule.condition.geo = .countries(["CN"])
+        let e = F.engine([rule], mode: .silentAllow, countryLookup: Self.geoLookup)
+        #expect(e.evaluate(F.req(host: nil, ip: "198.18.0.5")).action == .deny)
+        #expect(e.evaluate(F.req(host: nil, ip: "203.0.113.24")).action == .allow)
+        // Unknown location does not match a geo rule — it stays inert rather than guessing.
+        #expect(e.evaluate(F.req(host: nil, ip: "10.1.1.1")).action == .allow)
+    }
+
+    @Test func geoExceptRuleMatchesEveryCountryExceptListed() {
+        var rule = F.rule(.deny)
+        rule.condition.geo = .except(["CN"])
+        let e = F.engine([rule], mode: .silentAllow, countryLookup: Self.geoLookup)
+        #expect(e.evaluate(F.req(host: nil, ip: "198.18.0.5")).action == .allow)
+        #expect(e.evaluate(F.req(host: nil, ip: "203.0.113.24")).action == .deny)
+        #expect(e.evaluate(F.req(host: nil, ip: "10.1.1.1")).action == .allow)
+    }
+
+    @Test func geoRuleStaysInertWithoutCountryLookup() {
+        var rule = F.rule(.deny)
+        rule.condition.geo = .countries(["CN"])
+        // The filter extension ships no geo database: its engine has no lookup, so the
+        // rule never matches instead of blocking or allowing on a guess.
+        let e = F.engine([rule], mode: .silentAllow)
+        #expect(e.evaluate(F.req(host: nil, ip: "198.18.0.5")).action == .allow)
+    }
+
     @Test func wildcardCoversBareDomainButNotLookalikes() {
         let e = F.engine([], blocklists: [F.blocklist(["*.tracker.example"])], mode: .silentAllow)
         #expect(e.evaluate(F.req(host: "tracker.example")).action == .deny)

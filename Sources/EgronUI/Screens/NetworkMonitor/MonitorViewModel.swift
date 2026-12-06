@@ -157,17 +157,24 @@ final class MonitorViewModel {
         let term = model.searchText.trimmingCharacters(in: .whitespaces)
         let hold = holdsRowOrder
         let inRange = model.connectionsSince(now.addingTimeInterval(-range.duration))
-        let searched = term.isEmpty ? inRange : inRange.filter(model.matchesSearch)[...]
+        // The rules list can focus the monitor on one application (the binoculars); search,
+        // filters and grouping all work on the focused subset.
+        let focus = model.monitorFocusApp
+        let focused: ArraySlice<Connection>
+        if let focus { focused = inRange.filter { Self.matchesFocus(focus, $0.app) }[...] }
+        else { focused = inRange }
+        let searched = term.isEmpty ? focused : focused.filter(model.matchesSearch)[...]
         let visible = filters.isActive ? searched.filter(filters.accepts)[...] : searched
 
         let reason: MonitorEmptyReason?
         if model.connections.isEmpty { reason = .noConnections }
         else if inRange.isEmpty { reason = .outOfRange(range) }
+        else if focused.isEmpty, let focus { reason = .focusedOnApp(focus) }
         else if searched.isEmpty { reason = .noSearchResults(term) }
         else if visible.isEmpty { reason = .filtered }
         else { reason = nil }
 
-        var built = Self.makeGroups(from: visible, grouping: grouping, sortOrder: sortOrder)
+        var built = Self.makeGroups(from: visible, grouping: grouping, sortOrder: sortOrder, resolvedHosts: model.resolvedHosts)
         let basis = ShownOrder.Basis(grouping: grouping, range: range, filters: filters, term: term, sortOrder: sortOrder)
         if hold, shownOrder.basis == basis { built = shownOrder.applied(to: built) }
         shownOrder = ShownOrder(basis: basis, rows: built)
@@ -182,11 +189,18 @@ final class MonitorViewModel {
         return RebuildPass(term: term)
     }
 
-    private static func makeGroups(from list: ArraySlice<Connection>, grouping: ConnectionGrouping, sortOrder: [KeyPathComparator<MonitorRow>]) -> [MonitorRow] {
+    /// Loose identity match for the monitor focus: same app by bundle id, path or name. Deliberately
+    /// looser than rule matching — the point is to help the user find the app's traffic, and
+    /// over-matching is visible while under-matching is invisible.
+    static func matchesFocus(_ ref: AppRef, _ app: AppIdentity) -> Bool {
+        ref.isSameApp(as: app.ref())
+    }
+
+    private static func makeGroups(from list: ArraySlice<Connection>, grouping: ConnectionGrouping, sortOrder: [KeyPathComparator<MonitorRow>], resolvedHosts: [String: String]) -> [MonitorRow] {
         func key(_ c: Connection) -> String {
             switch grouping {
             case .apps: c.app.id
-            case .domains: DomainName.baseDomain(of: c.endpoint.displayHost)
+            case .domains: DomainName.baseDomain(of: displayName(c, resolvedHosts: resolvedHosts))
             case .countries: c.endpoint.geo?.countryCode ?? "??"
             }
         }
@@ -203,7 +217,7 @@ final class MonitorViewModel {
             }
             let location = GroupLocation.text(for: cs, groupedByCountry: grouping == .countries)
             let denied = cs.filter(\.isDenied).count
-            let servers = cs.map { serverRow($0, grouping: grouping) }.sorted(using: sortOrder)
+            let servers = cs.map { serverRow($0, grouping: grouping, resolvedHosts: resolvedHosts) }.sorted(using: sortOrder)
             return MonitorRow(
                 id: "\(grouping.rawValue):\(k)", kind: .group, grouping: grouping, title: title, subtitle: nil,
                 app: grouping == .apps ? first.app : nil, countryCode: grouping == .countries ? k : nil,
@@ -214,10 +228,20 @@ final class MonitorViewModel {
         }.sorted(using: sortOrder)
     }
 
-    private static func serverRow(_ c: Connection, grouping: ConnectionGrouping) -> MonitorRow {
+    /// Best available name for a connection: the kernel-known host, else a lazily
+    /// resolved PTR name, else the IP — the same precedence as AppModel.hostName(for:).
+    /// Threading the PTR cache into the static row builders lets the monitor label a
+    /// connection by DNS name instead of a bare address whenever one is known.
+    private static func displayName(_ c: Connection, resolvedHosts: [String: String]) -> String {
+        if let host = c.endpoint.host { return host }
+        if let name = resolvedHosts[c.endpoint.ip], !name.isEmpty { return name }
+        return c.endpoint.ip
+    }
+
+    private static func serverRow(_ c: Connection, grouping: ConnectionGrouping, resolvedHosts: [String: String]) -> MonitorRow {
         let geo = c.endpoint.geo
         return MonitorRow(
-            id: c.id, kind: .server, grouping: grouping, title: c.endpoint.displayHost,
+            id: c.id, kind: .server, grouping: grouping, title: displayName(c, resolvedHosts: resolvedHosts),
             subtitle: grouping == .apps ? nil : c.app.name, app: c.app, countryCode: geo?.countryCode,
             verdict: c.isDenied ? .denied : .allowed,
             location: geo.map { $0.isLocal ? "Local network" : $0.shortName } ?? "Unknown",

@@ -7,7 +7,8 @@ extension AppModel {
 
     /// Allows every connection for `duration`, or until the Mac restarts when `nil`. The filter extension ends the
     /// pause on time by itself; connections are still logged.
-    public func pauseProtection(for duration: TimeInterval?) {
+    public func pauseProtection(for duration: TimeInterval?, by origin: ChangeOrigin = .app) {
+        guard permitsChange(by: origin) else { return }
         let p = FilterPause(until: duration.map { clock().addingTimeInterval($0) })
         pause = p
         if let data = try? JSONEncoder().encode(p) { persist(.setting(StoreKey.pause, String(decoding: data, as: UTF8.self))) }
@@ -35,8 +36,24 @@ extension AppModel {
         }
     }
 
-    // MARK: - What Was Blocked
+    // MARK: - Lockdown
 
+    /// Panic switch: engages Lockdown — every connection stops except explicit Allow rules, the local
+    /// network, incoming-local allowance and system DHCP. Survives restarts until the user lifts it.
+    public func setLockdown(_ on: Bool, by origin: ChangeOrigin = .app) {
+        guard lockdown != on else { return }
+        // Engaging lockdown is the panic switch and always allowed; lifting it is a change the lock guards.
+        guard permitsChange(by: origin, raisesProtection: on) else { return }
+        lockdown = on
+        persist(.setting(StoreKey.lockdown, on ? "1" : ""))
+        pushConfiguration()
+    }
+
+    /// Whether lockdown is actually stopping traffic: switched on, with the filter enabled and active. With the
+    /// filter off or only observing, the engine allows everything, so the menu bar must not show the padlock.
+    public var isLockdownEnforced: Bool { lockdown && filterEnabled && status.isFiltering }
+
+    // MARK: - What Was Blocked
     /// Denied connections seen in the last `window` seconds, newest first.
     public func recentlyBlocked(within window: TimeInterval = 3600) -> [Connection] {
         let since = clock().addingTimeInterval(-window)

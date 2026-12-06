@@ -79,6 +79,8 @@ public enum BlocklistParser {
         public var duplicates: Int
         /// The text holds more than `maxEntries` entries. `entries` stops at the limit and the list must not be used.
         public var isOverLimit = false
+        /// The refresh interval the list's own header asks for (`# Expires: 12 hours`), set for downloaded lists.
+        public var refreshInterval: TimeInterval? = nil
     }
     public static let maxBytes = 64 * 1024 * 1024
     /// The most entries one list may hold. The app and the filter extension each keep every entry in memory, and the
@@ -92,9 +94,29 @@ public enum BlocklistParser {
     static let hostsFileTargets: Set<String> = ["0.0.0.0", "127.0.0.1", "::1", "::", "255.255.255.255", "fe80::1%lo0", "ff00::0",
                                                 "ff02::1", "ff02::2", "ff02::3"]
 
-    public static func parse(_ text: String, maxEntries: Int = BlocklistParser.maxEntries) -> Result {
+    public static func parse(_ text: String, maxEntries: Int = BlocklistParser.maxEntries, csvColumn: Int? = nil) -> Result {
         var seen = Set<String>(), entries: [BlocklistEntry] = [], rejected = 0, dupes = 0
         for rawLine in text.split(whereSeparator: \.isNewline) {
+            if let column = csvColumn {
+                // CSV feed: the indicator sits in a known column (TweetFeed keeps it in column 3, NetAPI in
+                // column 0). A naive comma split is used; quoted fields with embedded commas are not
+                // reassembled. Header words ("domain", "url") carry neither a dot nor a scheme, so they are
+                // rejected like any other non-indicator.
+                let csvFields = rawLine.split(separator: ",", omittingEmptySubsequences: false)
+                guard column < csvFields.count else { rejected += 1; continue }
+                var value = csvFields[column].trimmingCharacters(in: .whitespaces)
+                value = value.trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+                guard !value.isEmpty else { continue }
+                if value.hasPrefix("#") { continue }
+                guard value.contains(".") || value.contains("://") else { rejected += 1; continue }
+                guard let entry = BlocklistEntry(value) else { rejected += 1; continue }
+                guard seen.insert(entry.value).inserted else { dupes += 1; continue }
+                if entries.count == maxEntries {
+                    return Result(entries: entries, rejectedLines: rejected, duplicates: dupes, isOverLimit: true)
+                }
+                entries.append(entry)
+                continue
+            }
             var fields = rawLine.split(whereSeparator: { $0 == " " || $0 == "\t" })
             if let first = fields.first?.first, first == "!" || first == "[" { continue }
             if let comment = fields.firstIndex(where: { $0.hasPrefix("#") }) { fields.removeSubrange(comment...) }

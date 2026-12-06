@@ -18,8 +18,36 @@ struct AlertsSettings: View {
                     ForEach([AlertDecision.Remember.untilQuit, .forever], id: \.self) { Text($0.title).tag($0) }
                 }
             }
+            notificationSection
+            webhookSection
         }
         .formStyle(.grouped)
+    }
+
+    private var notificationSection: some View {
+        Section {
+            Toggle("Notify through Notification Center", isOn: model.setting(\.notificationsEnabled))
+            Toggle("Waiting connection prompts", isOn: model.setting(\.notifyOnPrompts))
+                .disabled(!model.settings.notificationsEnabled)
+            Toggle("Critical security findings", isOn: model.setting(\.notifyOnThreats))
+                .disabled(!model.settings.notificationsEnabled)
+            Toggle("New devices on the local network", isOn: model.setting(\.notifyOnDevices))
+                .disabled(!model.settings.notificationsEnabled)
+        } header: {
+            Text("Notifications")
+        }
+    }
+
+    /// Outbound alert forwarding: Discord, Slack or Telegram.
+    private var webhookSection: some View {
+        Section {
+            TextField("Webhook URL", text: model.setting(\.webhookURL), prompt: Text("https://discord.com/api/webhooks/…"))
+            if model.settings.webhookURL.contains("api.telegram.org") {
+                TextField("Telegram chat id", text: model.setting(\.webhookTelegramChatID), prompt: Text("-1001234567890"))
+            }
+        } header: {
+            Text("Alert Webhook")
+        }
     }
 
     private static func title(_ scope: AlertDecision.ServerScope) -> String {
@@ -29,6 +57,6 @@ struct AlertsSettings: View {
     /// Alerts never remember “Once” through the quick buttons, so it is not offered; a stored `.once` reads as Forever.
     private var rememberBinding: Binding<AlertDecision.Remember> {
         Binding(get: { model.settings.defaultAlertRemember == .once ? .forever : model.settings.defaultAlertRemember },
-                set: { value in model.updateSettings { $0.defaultAlertRemember = value } })
+                set: { value in model.updateSettings(by: .user) { $0.defaultAlertRemember = value } })
     }
 }

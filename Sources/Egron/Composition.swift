@@ -18,6 +18,8 @@ enum Composition {
         let queue = AlertQueue()
         // Read-only observation stands in until the filter extension is installed and approved.
         let backend = FailoverBackend(primary: NetworkExtensionBackend(), fallback: observer)
+        // No country lookup: the filter extension has no geo database, so the app evaluates geo conditions the
+        // same way (they never match) and the verdicts it shows agree with what the filter enforces.
         let model = AppModel.live(backend: backend, evaluator: CachedRuleEvaluator(), geoIP: geo, alertQueue: queue)
         queue.onOverflow = { [weak model] alert in model?.alertQueueOverflowed(alert) }
         if LicenseEdition.isOfficialBuild() {

@@ -148,6 +148,7 @@ private struct BlockedRow: View {
     let connection: Connection
     let now: Date
     let allow: () -> Void
+    @Environment(AppModel.self) private var model
 
     private var ago: String {
         let s = Formatting.relativeTime(from: connection.lastSeen, to: now, nowLabel: "just now")
@@ -167,6 +168,16 @@ private struct BlockedRow: View {
                     .font(.caption).foregroundStyle(.secondary).lineLimit(1)
                 Text(connection.verdict.reason)
                     .font(.caption).foregroundStyle(.secondary).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                if model.aiConfigured {
+                    if model.aiBusy(for: connection.id) {
+                        Label("Asking the model…", systemImage: "sparkles").font(.caption).foregroundStyle(.secondary)
+                    } else if let text = model.aiExplanation(for: connection.id) {
+                        Text(text).font(.caption).foregroundStyle(.primary).fixedSize(horizontal: false, vertical: true)
+                    } else {
+                        Button("Explain with AI") { model.askAIAbout(connection: connection, id: connection.id) }
+                            .buttonStyle(.link).font(.caption)
+                    }
+                }
             }
             Spacer(minLength: Theme.Spacing.s)
             Button("Allow", action: allow)
@@ -185,9 +196,9 @@ struct PauseMenuItems: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Button("15 Minutes") { model.pauseProtection(for: 900) }
-        Button("1 Hour") { model.pauseProtection(for: 3600) }
-        Button("Until Restart") { model.pauseProtection(for: nil) }
+        Button("15 Minutes") { model.pauseProtection(for: 900, by: .user) }
+        Button("1 Hour") { model.pauseProtection(for: 3600, by: .user) }
+        Button("Until Restart") { model.pauseProtection(for: nil, by: .user) }
     }
 }
 
@@ -202,7 +213,7 @@ struct PauseControl: View {
         } else {
             Menu("Pause") { PauseMenuItems() }
                 .fixedSize()
-                .disabled(!model.canPauseProtection)
+                .disabled(!model.canPauseProtection || model.isSettingsLocked)
                 .help(model.canPauseProtection ? "Allow every connection for a while" : "Turn the network filter on to pause it")
         }
     }

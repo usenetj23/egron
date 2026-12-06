@@ -49,6 +49,8 @@ public struct BlocklistShipping: Sendable {
                 contents.append(.init(version: list.version, entries: list.entries))
             }
             stripped.blocklists[i].entries = []
+            // The filter never downloads lists, so feed credentials have no business there.
+            stripped.blocklists[i].feedAuth = nil
         }
         sent = Set(configuration.blocklists.map(\.version))
         return ConfigurationUpdate(configuration: stripped, contents: contents)

@@ -2,6 +2,62 @@
 
 All notable changes to Egron. Each version links to its GitHub release, where the DMG and checksums live.
 
+## [Unreleased]
+
+### Added
+
+- **Security alerts.** A new Alerts section finds beaconing, backdoor ports, port scans, upload spikes, cleartext
+  protocols, watchlist countries, possible DNS tunnels, repeatedly retried blocks, generated domain names (DGA),
+  statistical outliers (isolation forest) and threat-intelligence hits in the last 24 hours of Egron's own history,
+  with no network calls. Every alert explains itself in plain language and offers Block, Show and Ignore.
+- **Correlation and behavior.** A kill-chain alert fires when three independent detector families hit one process
+  within 15 minutes. Egron also learns each process's own traffic shape and reports when it changes, flags dual-use
+  tools (ngrok, chisel, mimikatz and others) that carry traffic, the first contact of a process with a hosted AI
+  service, large uploads to AI services, and uploads while nobody has touched the keyboard or mouse.
+- **Your own alert rules.** Conditions over recorded flows (process, host, domain, address, port, size, protocol,
+  direction, JA3) with live hit counts. Sigma files import their supported subset, and the import lists what it
+  skipped.
+- **Security audit and privacy score.** A hardening score with its findings and recommendations on the Alerts
+  screen, and an exposure score on the Traffic screen, both computed locally.
+- **Lockdown.** A switch in the menu bar and in Settings blocks every connection except Allow rules, the local
+  network and system essentials, and stays on across restarts until you lift it.
+- **Traffic graph.** This Mac at the center, LAN devices on an inner ring and remote hosts sized by traffic, with
+  filters, search, a legend and live links. Scroll or pinch to zoom about the pointer, drag to pan.
+- **Threat intelligence (opt-in).** New remote addresses can be checked against AbuseIPDB, AlienVault OTX,
+  VirusTotal or your own OpenCTI with your key. Only the address is sent.
+- **AI explanations (opt-in).** Any OpenAI-compatible server (loopback by default) can explain a connection or an
+  alert and suggest an action. Only the connection's description is sent, and only when you ask.
+- **Packet captures.** Export a connection as a pcap file, or capture 60 seconds of real packets with the system
+  tcpdump and analyze them in Egron: TLS fingerprints checked against known C2 frameworks, high-entropy cleartext,
+  protocol and port mismatches and ICMP tunnels.
+- **LAN devices.** Neighbours from the system ARP and NDP tables, the default gateway, hosts Egron filtered traffic
+  to and Bonjour names, with the vendor from the MAC address. Egron sends no probes of its own.
+- **Online blocklists.** Presets for CERT Polska, HaGeZi, AbuseIPDB, abuse.ch, blocklistproject and others, lists
+  of URLs (matched by host name), CSV feeds with a column choice, and feeds that need a user name and API key.
+  Credentials are only sent to the list's own host.
+- **Rules screen.** Smart lists (Active, Denied, Recent Changes, Recently Used, Temporary, Unapproved), rule groups
+  in the sidebar, rules grouped by application, traffic and match columns, a Catch-All rule, and subscribed
+  blocklists shown in the list.
+- **Monitoring mode.** Rules are evaluated and their matches counted, but nothing is blocked; each verdict says what
+  the matching rule would have done.
+- **Import JSON rule files.** `.lsrules` files become rules and blocklists. What Egron cannot express is
+  skipped with a warning instead of widened to any.
+- **DNS protection.** A local resolver on 127.0.0.1:5354 blocks the names you list and forwards the rest to the
+  upstream you choose (plain, DNS over TLS or DNS over HTTPS). Settings shows whether it is actually running.
+- **Outbound alert webhooks.** New critical findings can be posted to Discord, Slack or Telegram.
+- **Tripwire.** Optional canary files in Documents and Desktop report ransomware-like tampering, an optional decoy
+  port on this Mac reports local probing, and the router answering from a new MAC or a known Wi-Fi network from a new
+  access point raises a finding. Canary files and the decoy port are off by default.
+- **Security checkup.** Checks SIP, FileVault, Gatekeeper, the application firewall, software updates, listening
+  services, Wi-Fi security and DNS settings.
+- **Menu bar display.** The menu bar item can show the mark, the outgoing rate or recent blocks, and turns into a
+  padlock during Lockdown.
+
+### Changed
+
+- **Protection Health rows open the setting they describe.**
+- **The Network Monitor shows a host name** wherever one is known from reverse DNS.
+
 ## [1.6.0] - 2026-12-05
 
 ### Added

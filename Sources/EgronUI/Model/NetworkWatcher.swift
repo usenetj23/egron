@@ -63,3 +63,11 @@ final class NetworkWatcher: NSObject, CLLocationManagerDelegate {
         }
     }
 }
+
+/// The current Wi-Fi access point. macOS returns nil unless Location access was granted
+/// (the same permission the network name needs), so callers only ask once the name is known.
+enum WiFiState {
+    static func currentBSSID() -> String? {
+        CWWiFiClient.shared().interface()?.bssid()
+    }
+}

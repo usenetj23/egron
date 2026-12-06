@@ -87,7 +87,8 @@ enum RuleText {
     static func appName(_ matcher: AppMatcher, appGroups: [AppGroup]) -> String {
         switch matcher {
         case .any: "Any app"
-        case .app(let ref): ref.name
+        // Resolved to the app's real name (bundle id is only the stored fallback — see AppDisplayName).
+        case .app(let ref): AppDisplayName.resolve(ref)
         case .group(let id): (appGroups.first { $0.id == id }?.name).map { "\($0) (group)" } ?? "Missing app group"
         case .appleServices: "Apple Services"
         }
@@ -121,7 +122,7 @@ enum RuleSentence {
         let subject: String
         switch c.app {
         case .any: subject = "any app"
-        case .app(let ref): subject = ref.name
+        case .app(let ref): subject = AppDisplayName.resolve(ref)
         case .group(let id): subject = (appGroups.first { $0.id == id }?.name).map { "apps in the “\($0)” group" } ?? "an app group that no longer exists"
         case .appleServices: subject = "macOS background services"
         }
@@ -158,7 +159,7 @@ enum RuleSentence {
         switch l {
         case .forever: return "from now on"
         case .untilQuit:
-            if case .app(let ref) = app { return "until \(ref.name) quits" }
+            if case .app(let ref) = app { return "until \(AppDisplayName.resolve(ref)) quits" }
             return "until the app quits"
         case .untilRestart: return "until the next restart"
         case .until(let d): return "until " + d.formatted(date: .abbreviated, time: .shortened)

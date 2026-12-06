@@ -1,0 +1,269 @@
+import SwiftUI
+import EgronCore
+
+/// Wiretap-style security feed: what the detectors found in the last 24 hours,
+/// with one-click Block / Ignore and an optional local-LLM "Why?" on every row.
+/// The hardening audit card (score + findings + recommendations) sits on top.
+struct AlertsScreen: View {
+    @Environment(AppModel.self) private var model
+    @State private var severityFilter: SeverityFilter?
+
+    var body: some View {
+        content
+            .navigationTitle("Alerts")
+            .navigationSubtitle("Findings from the last 24 hours")
+            .toolbar { toolbar }
+    }
+
+    private var alerts: [SecurityAlert] {
+        let all = model.securityAlerts
+        guard let severityFilter else { return all }
+        return all.filter { $0.severity == severityFilter.severity }
+    }
+
+    @ViewBuilder private var content: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                if let audit = model.securityAudit {
+                    SecurityAuditCard(audit: audit)
+                }
+                feed
+                CustomRulesCard()
+            }
+            .padding(Theme.Spacing.screen)
+        }
+    }
+
+    private var feed: some View {
+        SectionCard("Findings", accessory: { severityPicker }) {
+            feedBody
+        }
+    }
+
+    private var severityPicker: some View {
+        PillSegmented(selection: severityBinding, options: severityOptions, accessibilityLabel: "Severity filter")
+    }
+
+    private var severityBinding: Binding<SeverityFilter> {
+        Binding<SeverityFilter>(get: { severityFilter ?? .all }, set: { newValue in
+            severityFilter = newValue == .all ? nil : newValue
+        })
+    }
+
+    private var severityOptions: [(SeverityFilter, String)] {
+        SeverityFilter.allCases.map { ($0, $0.label) }
+    }
+
+    @ViewBuilder private var feedBody: some View {
+        if alerts.isEmpty {
+            Label(model.securityAlerts.isEmpty ? "Nothing suspicious in the last 24 hours" : "No alerts match this filter",
+                  systemImage: "checkmark.shield")
+                .foregroundStyle(.secondary)
+                .padding(.vertical, Theme.Spacing.s)
+        } else {
+            VStack(spacing: 0) {
+                ForEach(alerts) { alert in
+                    SecurityAlertRow(alert: alert)
+                    if alert.id != alerts.last?.id { Divider() }
+                }
+            }
+        }
+    }
+
+    @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem {
+            Button { model.refreshSecurityIntelligence() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
+                .help("Run the detectors again now")
+        }
+        ToolbarItem {
+            Button { model.clearAlerts() } label: { Label("Clear", systemImage: "checkmark.circle") }
+                .disabled(model.securityAlerts.isEmpty)
+                .help("Empty the feed; new findings still arrive")
+        }
+        ToolbarItem {
+            Button { model.restoreAllIgnoredSecurityAlerts() } label: { Label("Restore Ignored", systemImage: "bell.and.waves.left.and.right") }
+                .disabled(model.settings.alertsIgnoredKinds.isEmpty && model.settings.alertsIgnoredHosts.isEmpty)
+                .help("Stop ignoring the alert types and hosts you dismissed")
+        }
+    }
+
+    enum SeverityFilter: String, CaseIterable, Identifiable {
+        case all, critical, warning, info
+        var id: String { rawValue }
+        var label: String { switch self { case .all: "All"; case .critical: "Critical"; case .warning: "Warnings"; case .info: "Info" } }
+        var severity: AlertSeverity { switch self { case .all, .critical: .critical; case .warning: .warning; case .info: .info } }
+    }
+}
+
+// MARK: - One finding
+
+private struct SecurityAlertRow: View {
+    @Environment(AppModel.self) private var model
+    let alert: SecurityAlert
+    /// The built-in explanation box is always available; critical findings
+    /// start expanded, the chevron toggles the rest.
+    @State private var details: Bool
+
+    init(alert: SecurityAlert) {
+        self.alert = alert
+        _details = State(initialValue: alert.severity == .critical)
+    }
+
+    private var symbol: String {
+        switch alert.severity {
+        case .critical: "exclamationmark.octagon.fill"
+        case .warning: "exclamationmark.triangle.fill"
+        case .info: "info.circle.fill"
+        }
+    }
+    private var color: Color {
+        switch alert.severity {
+        case .critical: Theme.denied
+        case .warning: Theme.attention
+        case .info: .secondary
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
+            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
+                Image(systemName: symbol).foregroundStyle(color)
+                Text(alert.message).font(.callout).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: Theme.Spacing.m)
+                TagLabel(alert.kind.title, tone: alert.severity == .critical ? .danger : alert.severity == .warning ? .warning : .info)
+                Text(Formatting.relativeTime(from: alert.occurredAt))
+                    .font(.caption).foregroundStyle(.secondary).tabularNumbers()
+            }
+            HStack(spacing: Theme.Spacing.s) {
+                Button { withAnimation(.easeOut(duration: 0.15)) { details.toggle() } } label: {
+                    Label(details ? "Less" : "Details",
+                          systemImage: details ? "chevron.up" : "chevron.down")
+                }
+                .buttonStyle(.plain)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                if !alert.appNames.isEmpty {
+                    Text(alert.appNames.prefix(4).joined(separator: ", "))
+                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+                Spacer()
+                if model.aiConfigured {
+                    Button("Ask AI") { model.askAIAbout(alert: alert, id: alert.id) }
+                        .controlSize(.small)
+                }
+                if alert.kind.entityIsHost {
+                    Button("Block IP", systemImage: "minus.circle") { model.blockSecurityAlert(alert) }
+                        .controlSize(.small)
+                        .tint(Theme.denied)
+                }
+                Button("Show") { model.showSecurityAlertInMonitor(alert) }.controlSize(.small)
+                Menu {
+                    Button("Ignore this host") { model.ignoreSecurityAlert(alert) }
+                        .disabled(alert.entity.hasPrefix("app:") || alert.kind == .killchain)
+                    Button("Ignore “\(alert.kind.title)” everywhere") { model.ignoreSecurityAlert(alert, byKind: true) }
+                } label: {
+                    Image(systemName: "bell.slash").controlSize(.small)
+                }
+                .menuStyle(.borderlessButton)
+                .frame(width: 34)
+                .help("Ignore this alert type or host")
+            }
+            if details {
+                Text(alert.kind.builtInExplanation)
+                    .font(.callout).foregroundStyle(.primary)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(Theme.Spacing.s)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+            }
+            explanation
+        }
+        .padding(.vertical, Theme.Spacing.s)
+    }
+
+    @ViewBuilder private var explanation: some View {
+        if model.aiBusy(for: alert.id) {
+            HStack(spacing: Theme.Spacing.s) {
+                ProgressView().controlSize(.small)
+                Text("Asking the model…").font(.caption).foregroundStyle(.secondary)
+            }
+        } else if let text = model.aiExplanation(for: alert.id) {
+            Text(text).font(.callout).foregroundStyle(.primary)
+                .padding(Theme.Spacing.s)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 6))
+        }
+    }
+}
+
+// MARK: - Audit card
+
+private struct SecurityAuditCard: View {
+    @Environment(AppModel.self) private var model
+    let audit: SecurityAudit
+
+    var body: some View {
+        SectionCard("Security Audit", accessory: {
+            Text("last 24 h").font(.caption).foregroundStyle(.secondary)
+        }) {
+            HStack(alignment: .top, spacing: Theme.Spacing.l) {
+                VStack(spacing: 2) {
+                    Text("\(audit.score)/100").font(.egStat)
+                        .foregroundStyle(audit.score >= 75 ? Theme.allowed : audit.score >= 45 ? Theme.attention : Theme.denied)
+                    Text(audit.critical == 0 && audit.warning == 0 ? "quiet" :
+                         "\(audit.critical) critical, \(audit.warning) warnings")
+                        .font(.caption).foregroundStyle(.secondary).tabularNumbers()
+                }
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                    if audit.highRiskHosts.isEmpty == false {
+                        finding("Connections to high-risk countries: \(audit.highRiskHosts.prefix(3).joined(separator: ", "))")
+                    }
+                    if audit.cleartextCount > 0 { finding("\(audit.cleartextCount) cleartext connection\(audit.cleartextCount == 1 ? "" : "s") (HTTP/FTP/telnet/mail)") }
+                    if audit.threatHitCount > 0 { finding("\(audit.threatHitCount) threat-intel hit\(audit.threatHitCount == 1 ? "" : "s")") }
+                    if audit.dnsTunnelCount > 0 { finding("\(audit.dnsTunnelCount) possible DNS tunnel\(audit.dnsTunnelCount == 1 ? "" : "s")") }
+                    finding("\(audit.activeRules) active rule\(audit.activeRules == 1 ? "" : "s"), \(Formatting.count(audit.blockedAttempts)) attempts blocked")
+                }
+            }
+            if !audit.recommendations.isEmpty {
+                Divider()
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                    ForEach(Array(audit.recommendations.enumerated()), id: \.offset) { _, rec in
+                        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
+                            TagLabel(rec.level.rawValue.uppercased(),
+                                     tone: rec.level == .high ? .danger : rec.level == .medium ? .warning : .info)
+                            Text(rec.text).font(.callout).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
+            }
+            if model.aiConfigured {
+                Divider()
+                if model.aiBusy(for: "security-audit") {
+                    HStack(spacing: Theme.Spacing.s) {
+                        ProgressView().controlSize(.small)
+                        Text("Asking the model for a plan…").font(.caption).foregroundStyle(.secondary)
+                    }
+                } else if let plan = model.aiExplanation(for: "security-audit") {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                        Text(plan).font(.callout).fixedSize(horizontal: false, vertical: true)
+                        Button("Ask again") { model.clearAIExplanation(for: "security-audit"); model.askAIForAudit() }
+                            .controlSize(.small)
+                    }
+                } else {
+                    Button("Ask AI for a plan", systemImage: "sparkles") { model.askAIForAudit() }
+                        .controlSize(.small)
+                        .help("The local model ranks these findings and suggests next steps")
+                }
+            }
+        }
+    }
+
+    private func finding(_ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.xs) {
+            Image(systemName: "circle").font(.system(size: 5)).foregroundStyle(.secondary)
+            Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+#Preview("Alerts") { AlertsScreen().environment(AppModel.preview).frame(width: 1000, height: 700) }

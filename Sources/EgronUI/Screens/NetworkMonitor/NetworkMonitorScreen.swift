@@ -12,6 +12,9 @@ struct NetworkMonitorScreen: View {
             MonitorTrafficStrip()
                 .padding([.horizontal, .top], Theme.Spacing.screen)
                 .padding(.bottom, Theme.Spacing.s)
+            if let focus = model.monitorFocusApp {
+                MonitorFocusBanner(focus: focus)
+            }
             MonitorTable(vm: vm, showInspector: $showInspector)
         }
         .navigationTitle(Route.networkMonitor.title)
@@ -118,7 +121,7 @@ private struct MonitorModeMenu: View {
 
     var body: some View {
         Menu {
-            Picker("Operating Mode", selection: Binding(get: { model.mode }, set: { model.setMode($0) })) {
+            Picker("Operating Mode", selection: Binding(get: { model.mode }, set: { model.setMode($0, by: .user) })) {
                 ForEach(OperatingMode.allCases) { Label($0.longTitle, systemImage: $0.symbolName).tag($0) }
             }
             .pickerStyle(.inline).labelsHidden()
@@ -127,6 +130,30 @@ private struct MonitorModeMenu: View {
         }
         .help(model.mode.summary)
         .accessibilityLabel("Operating mode: \(model.mode.longTitle)")
+    }
+}
+
+/// Shown while the monitor is focused on one application — jumped to from the rules list via the
+/// binoculars on an application section. "Show All Apps" lifts the focus again.
+private struct MonitorFocusBanner: View {
+    @Environment(AppModel.self) private var model
+    let focus: AppRef
+
+    var body: some View {
+        HStack(spacing: Theme.Spacing.m) {
+            Image(systemName: "binoculars")
+                .foregroundStyle(Theme.accent)
+                .accessibilityHidden(true)
+            Text("Showing only \(AppDisplayName.resolve(focus))'s connections.")
+                .font(.callout)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Button("Show All Apps") { model.monitorFocusApp = nil }
+        }
+        .padding(.horizontal, Theme.Spacing.screen)
+        .padding(.vertical, Theme.Spacing.s)
+        .background(Theme.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: Theme.Radius.small, style: .continuous))
+        .padding(.horizontal, Theme.Spacing.screen)
+        .padding(.bottom, Theme.Spacing.s)
     }
 }
 

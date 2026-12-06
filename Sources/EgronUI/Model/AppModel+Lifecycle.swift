@@ -8,6 +8,16 @@ extension AppModel {
         started = true
         if !isLoaded { await load() }
         syncLoginItem()
+        SystemNotifier.requestAuthorizationIfNeeded()
+        SystemNotifier.actionHandler = { [weak self] _, actionID in
+            guard let self else { return }
+            self.windowOpener?()
+            switch actionID {
+            case "manageRules": self.navigate(to: .rules)
+            case "reviewDevices": self.navigate(to: .traffic)
+            default: break  // "open" and the default tap just need the window up front
+            }
+        }
         scheduleVerdictReevaluation()
         if watchesNetwork {
             networkWatcher = NetworkWatcher(onChange: { [weak self] in self?.networkChanged($0) },
@@ -20,6 +30,21 @@ extension AppModel {
         }
         watchUntilQuitApps()
         startLicenseChecks()
+        // mDNS browsing: printers, TVs, HomeKit bridges — devices macOS never put in ARP.
+        lanBonjour.start()
+        lanBonjourTask = Task { [weak self] in
+            guard let watcher = self?.lanBonjour else { return }
+            for await observation in watcher.results() {
+                await MainActor.run { [weak self] in
+                    guard let self else { return }
+                    var device = observation.device
+                    if device.hostname == nil { device.hostname = observation.kind.kindHint }
+                    self.lanDevices = LanDevices.merge(self.lanDevices, [self.applyBaselineTrust(device)], at: Date())
+                }
+            }
+        }
+        // Canaries, honeyport and spoof detection follow their settings from launch on.
+        applyTripwireSettings()
         // History saved with an older (or a since-removed) database moves to the one in use now.
         refreshLocations()
         checkCityDatabaseUpdate()
@@ -50,6 +75,13 @@ extension AppModel {
         exitWatcher?.stopAll()
         exitWatcher = nil
         pauseExpiry?.cancel()
+        lanBonjourTask?.cancel()
+        lanBonjourTask = nil
+        lanBonjour.stop()   // dns_sd refs leak unless the watcher is torn down
+        stopTripwires()
+        dnsResolver?.stop()
+        dnsResolver = nil
+        dnsResolverRunning = false
         await backend?.stop()
         await flushPersistence()
         started = false
@@ -64,6 +96,7 @@ extension AppModel {
             let freshInstall = snapshot.groups.isEmpty && snapshot.rules.isEmpty && snapshot.profiles.isEmpty
             rules = snapshot.rules; groups = snapshot.groups; appGroups = snapshot.appGroups
             profiles = snapshot.profiles; blocklists = snapshot.blocklists
+            restoreFeedCredentials()
             // Whatever was live when the app last ran has ended since.
             flows = Dictionary(snapshot.connections.map { c in
                 var c = c
@@ -78,9 +111,26 @@ extension AppModel {
             if let raw = try await store.setting(StoreKey.mode), let m = OperatingMode(rawValue: raw) { mode = m }
             if let raw = try await store.setting(StoreKey.activeProfileID), let id = UUID(uuidString: raw), profiles.contains(where: { $0.id == id }) { activeProfileID = id }
             filterEnabled = try await store.setting(StoreKey.filterEnabled) != "0"
+            monitorOnly = try await store.setting(StoreKey.monitorOnly) == "1"
             blockedTodayStart = try await store.setting(StoreKey.blockedTodayStart).flatMap(Int.init)
             if let raw = try await store.setting(StoreKey.pause), let saved = try? JSONDecoder().decode(FilterPause.self, from: Data(raw.utf8)) {
                 if saved.isCurrent(at: clock(), boot: systemBoot()) { pause = saved; schedulePauseExpiry() } else { persist(.setting(StoreKey.pause, "")) }
+            }
+            lockdown = try await store.setting(StoreKey.lockdown) == "1"
+            if let raw = try await store.setting(StoreKey.aiSeenContacts),
+               let keys = try? JSONDecoder().decode([String].self, from: Data(raw.utf8)) { aiSeenContacts = Set(keys) }
+            if let raw = try await store.setting(StoreKey.handledCriticalAlerts),
+               let handled = try? JSONDecoder().decode([String: Date].self, from: Data(raw.utf8)) { handledCriticals = handled }
+            if let raw = try await store.setting(StoreKey.customAlertRules) {
+                let (rules, _) = CustomAlertRuleJSON.importRules(raw)
+                customRules = CustomAlertRuleSet(rules)
+            }
+            if let raw = try await store.setting(StoreKey.lanBaseline),
+               let baseline = try? JSONDecoder().decode(LanBaselineStore.self, from: Data(raw.utf8)) {
+                lanBaseline = baseline
+            }
+            if let raw = try await store.setting(StoreKey.tripwireCanaries), !raw.isEmpty {
+                canaryMonitor = TripwireMonitor.decodeFromJSON(Data(raw.utf8))
             }
             bootstrapDefaults(freshInstall: freshInstall)
             if !freshInstall, !hasAppleServices, try await store.setting(StoreKey.appleServicesOffered) == nil { appleServicesOfferPending = true }
@@ -91,6 +141,7 @@ extension AppModel {
             refreshConnections()
             await purgeSessionRules()
             await pinTeamlessAppRefs()
+            refreshDNSResolver()
         } catch {
             persistenceFailed(error)
             bootstrapDefaults()
@@ -152,6 +203,7 @@ extension AppModel {
         queue.enqueue(alert)
         if queue.alerts.count > before {
             overflowNoticed = false
+            notifyPrompt(alert)
             let now = Date()
             if settings.playAlertSound, now.timeIntervalSince(lastAlertSoundAt) >= Self.alertSoundInterval {
                 lastAlertSoundAt = now
@@ -274,6 +326,12 @@ extension AppModel {
             let listed = c.lastSeen
             c.bytesSent &+= sent; c.bytesReceived &+= recv; c.lastSeen = at; c.isLive = true
             flows[id] = c
+            // Fold into the per-rule accumulators so the Rules screen can show what each
+            // rule is actually letting through, not only how many times it matched.
+            if let ruleID = c.verdict.matchedRuleID {
+                accumulatedRuleOut[ruleID, default: 0] += Double(sent)
+                accumulatedRuleIn[ruleID, default: 0] += Double(recv)
+            }
             flowChanged(id, listedAt: listed)
         case .closed(let id, let at):
             guard var c = flows[id] else { return }
@@ -413,6 +471,17 @@ extension AppModel {
         if liveInRate != inRate { liveInRate = inRate }
         if liveOutRate != outRate { liveOutRate = outRate }
         if appRates != rates { appRates = rates }
+        var ruleRateMap: [UUID: RuleRate] = [:]
+        for (id, out) in accumulatedRuleOut { ruleRateMap[id] = RuleRate(up: out / dt, down: accumulatedRuleIn[id, default: 0] / dt) }
+        for (id, down) in accumulatedRuleIn where ruleRateMap[id] == nil { ruleRateMap[id] = RuleRate(up: 0, down: down / dt) }
+        if ruleRates != ruleRateMap { ruleRates = ruleRateMap }
+        accumulatedRuleIn.removeAll(keepingCapacity: true); accumulatedRuleOut.removeAll(keepingCapacity: true)
+        if settings.menuBarDisplay == .rates {
+            speedHistory.append(RatePoint(received: inRate, sent: outRate))
+            if speedHistory.count > MenuBarSpeedImage.historyLength { speedHistory.removeFirst() }
+        } else if !speedHistory.isEmpty {
+            speedHistory = []
+        }
         accumulatedIn = 0; accumulatedOut = 0; accumulatedByApp.removeAll(keepingCapacity: true)
         if !flowChanges.isEmpty { refreshConnections() }
         // Refresh traffic views when data arrived or the 10-second bucket rolled over.
@@ -431,6 +500,11 @@ extension AppModel {
         checkCityDatabaseUpdate(now: now)
         refreshDueBlocklists(now: now)
         extendTrackerBlocks()
+        checkThreatIntelligence(now: now)
+        pollTripwires(now: now)
+        refreshSecurityIntelligence(now: now)
+        refreshLANDevices(now: now)
+        lanBonjour.advance()   // rotate the browse window (~35 types, 16 at a time)
         let expired = rules.filter { $0.lifetime.isExpired(at: now) }
         if !expired.isEmpty {
             let ids = Set(expired.map(\.id))

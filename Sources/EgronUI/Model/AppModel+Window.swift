@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import EgronCore
 
 extension AppModel {
     /// The scene id of the main window. The app's `WindowGroup(id:)` must use it.
@@ -11,6 +12,7 @@ extension AppModel {
     }
 
     public func installWindowOpener(_ open: @escaping @MainActor (String) -> Void) {
+        openWindowByID = open
         windowOpener = {
             NSApp.activate(ignoringOtherApps: true)
             if let window = NSApp.windows.first(where: { ($0.identifier?.rawValue ?? "").contains(Self.mainWindowID) && $0.canBecomeMain }) {
@@ -21,18 +23,52 @@ extension AppModel {
             }
         }
     }
+
+    /// Opens an identified window without touching `@Environment(\.openWindow)` — safe from
+    /// `MenuBarExtra`-hosted views, which lack that key. Falls back to the main window when
+    /// no scene has installed the opener yet.
+    public func openWindow(id: String) {
+        NSApp.activate(ignoringOtherApps: true)
+        if let window = NSApp.windows.first(where: { ($0.identifier?.rawValue ?? "").contains(id) }) {
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+            return
+        }
+        if let openWindowByID { openWindowByID(id) } else { windowOpener?() }
+    }
+
+    /// Opens the Settings scene through AppKit's responder chain instead of
+    /// `@Environment(\.openSettings)` (same missing-key trap in menu-bar hosting).
+    public func openSettingsWindow() {
+        NSApp.activate(ignoringOtherApps: true)
+        if !NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil) {
+            _ = NSApp.sendAction(Selector(("showPreferencesWindow:")), to: nil, from: nil)
+        }
+    }
 }
 
-/// The menu bar icon; also installs the model's window opener.
+/// The menu bar item: the mark, plus whatever `settings.menuBarDisplay` asks for.
+/// Deliberately reads no environment actions — `MenuBarExtra`'s label environment
+/// has no `openWindow` key, and declaring one crashes the status item on update.
 public struct MenuBarLabel: View {
     private let model: AppModel
-    @Environment(\.openWindow) private var openWindow
-
     public init(model: AppModel) { self.model = model }
 
     public var body: some View {
-        MenuBarIcon()
-            .task { model.installWindowOpener(openWindow) }
+        switch model.settings.menuBarDisplay {
+        // The mark, or the whole speed item: `MenuBarExtra` keeps one image of its label, so rates are drawn into it.
+        case .icon, .rates:
+            MenuBarIcon().environment(model)
+        case .blocked:
+            HStack(spacing: 4) {
+                MenuBarIcon().environment(model)
+                let blocked = model.deniedCount(last: 300)
+                Text("\(blocked)")
+                    .font(.system(size: 11))
+                    .monospacedDigit()
+                    .accessibilityLabel("\(blocked) connections blocked in the last 5 minutes")
+            }
+        }
     }
 }
 

@@ -6,6 +6,13 @@ struct TrafficScreen: View {
     @State private var range: TrafficRange = .h24
     @State private var appID: String?
     @State private var confirmClear = false
+    @State private var viewMode: TrafficViewMode = .chart
+    @State private var selectedGraphNode: String?
+
+    enum TrafficViewMode: String, CaseIterable, Identifiable {
+        case chart = "Chart", graph = "Graph"
+        var id: String { rawValue }
+    }
 
     private var report: TrafficReport { model.trafficReport(range: range, appID: appID) }
     /// The filter menu lists every app with history in this range, even while one app is selected.
@@ -41,16 +48,33 @@ struct TrafficScreen: View {
         let report = report
         if isEmptyReport {
             emptyState
+        } else if viewMode == .graph {
+            ScrollView {
+                VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                    if let score = model.privacyScore { PrivacyScoreCard(score: score) }
+                    LanDevicesCard()
+                    TrafficGraphCard(nodes: graphNodes, selectedID: $selectedGraphNode)
+                }
+                .padding(Theme.Spacing.screen)
+            }
         } else {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                     TrafficStatTiles(totals: report.totals, scope: appName ?? "all apps")
+                    if let score = model.privacyScore { PrivacyScoreCard(score: score) }
+                    LanDevicesCard()
                     TrafficChartCard(data: TrafficChartData(range: range, samples: report.samples), title: "Data over Time")
                     panels(report)
                 }
                 .padding(Theme.Spacing.screen)
             }
         }
+    }
+
+    /// The graph works straight from the recorded connections, not the report cache.
+    private var graphNodes: [TrafficGraphNode] {
+        TrafficGraphNode.make(from: model.connectionsInRange(range).filter { appID == nil || $0.app.id == appID },
+                              resolved: model.resolvedHosts)
     }
 
     private var emptyState: some View {
@@ -100,6 +124,9 @@ struct TrafficScreen: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         ToolbarItem {
+            PillSegmented(selection: $viewMode, options: TrafficViewMode.allCases.map { ($0, $0.rawValue) }, accessibilityLabel: "Traffic view")
+        }
+        ToolbarItem {
             PillSegmented(selection: $range, options: TrafficRange.allCases.map { ($0, $0.label) }, accessibilityLabel: "Time range")
         }
         ToolbarItem {
@@ -142,6 +169,49 @@ struct TrafficScreen: View {
     private func export(_ kind: TrafficExportKind) {
         guard model.requirePro(.trafficExport) else { return }
         if let error = TrafficExporter.save(kind, report: report) { model.lastError = error }
+    }
+}
+
+private struct PrivacyScoreCard: View {
+    let score: PrivacyScore
+
+    private var color: Color {
+        score.score >= 80 ? Theme.allowed : score.score >= 60 ? Theme.allowed.opacity(0.7)
+            : score.score >= 40 ? Theme.attention : Theme.denied
+    }
+
+    var body: some View {
+        SectionCard("Privacy Score", accessory: {
+            TagLabel("\(score.grade), \(score.label)", tone: score.score >= 60 ? .success : score.score >= 40 ? .warning : .danger)
+        }) {
+            VStack(alignment: .leading, spacing: Theme.Spacing.m) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.m) {
+                    Text("\(score.score)").font(.egStat).foregroundStyle(color).accessibilityLabel("Privacy score \(score.score) of 100")
+                    Text("of 100").font(.callout).foregroundStyle(.secondary)
+                    ProgressView(value: Double(score.score), total: 100).tint(color).frame(maxWidth: 260)
+                        .accessibilityHidden(true)
+                }
+                if score.factors.isEmpty {
+                    Label("Nothing reduced your score in the last 24 hours.", systemImage: "checkmark.circle")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else {
+                    VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                        ForEach(Array(score.factors.enumerated()), id: \.offset) { _, factor in
+                            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
+                                Image(systemName: factor.bad ? "minus.circle.fill" : "plus.circle.fill")
+                                    .foregroundStyle(factor.bad ? Theme.attention : Theme.allowed)
+                                Text(factor.text).font(.callout).fixedSize(horizontal: false, vertical: true)
+                                if factor.penalty > 0 {
+                                    Text("−\(factor.penalty)").font(.caption).foregroundStyle(.secondary).tabularNumbers()
+                                }
+                            }
+                        }
+                    }
+                }
+                Text("Computed locally from your last 24 hours of connections. Nothing is sent anywhere.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+        }
     }
 }
 

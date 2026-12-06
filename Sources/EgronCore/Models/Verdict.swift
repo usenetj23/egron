@@ -16,6 +16,8 @@ public struct Verdict: Sendable, Codable, Hashable {
         case localNetworkIncoming
         /// Allowed because protection was paused (`FilterPause`).
         case paused
+        /// Decided by Lockdown (panic mode): only Allow rules, the local network and system essentials pass.
+        case lockdown
     }
 
     public var action: RuleAction

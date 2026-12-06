@@ -27,6 +27,25 @@ import Testing
         #expect(FileManager.default.fileExists(atPath: url.path + "-wal") || FileManager.default.fileExists(atPath: url.path))
     }
 
+    /// One row this build cannot decode must not take the whole library down: the row is
+    /// skipped (and stays in SQLite — saves are upserts by id), every other list still loads.
+    @Test func undecodableBlocklistRowIsSkippedNotFatal() async throws {
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("egron-test-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let url = dir.appendingPathComponent("egron.sqlite")
+        let good = Fx.blocklist(["ads.example"], name: "Good")
+        do {
+            let store = try Store(location: .file(url))
+            try await store.save(blocklist: good)
+        }
+        let raw = try SQLiteDatabase(path: url.path)
+        try raw.run("INSERT INTO blocklists (id, sort_order, enabled, json) VALUES (?, 99, 1, ?)",
+                    [.text(UUID().uuidString), .blob(Data("{ \"source\": ".utf8))])
+        let reopened = try Store(location: .file(url))
+        let snap = try await reopened.loadSnapshot()
+        #expect(snap.blocklists.map(\.name) == ["Good"])
+    }
+
     static func fixtures() -> (groups: [RuleGroup], rules: [Rule], profile: Profile, list: Blocklist, flow: Connection) {
         let list = Fx.blocklist(["*.tracker.example", "10.0.0.0/8", "ads.example"], name: "Trackers")
         let profile = Profile(name: "Home", wifiNetworks: ["Home-5G"], enabledGroupIDs: [Fx.group.id], enabledBlocklistIDs: [list.id])

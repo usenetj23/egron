@@ -42,20 +42,28 @@ public struct RuleEngine: Sendable {
         public var allowIncomingFromLocalNetwork: Bool
         /// While active, every connection is allowed (`Verdict.Source.paused`).
         public var pause: FilterPause?
+        /// Panic mode (`Verdict.Source.lockdown`): everything stops except explicit Allow rules, the local
+        /// network, incoming-local allowance and system DHCP. It overrides a pause — it is the panic switch.
+        public var lockdown: Bool
+        /// IDS mode: rules are still evaluated and their matches recorded, but nothing is blocked — every
+        /// connection is allowed and the verdict's reason says what the matching rule would have done. Lockdown still applies.
+        public var monitorOnly: Bool
 
         public init(rules: [Rule] = [], groups: [RuleGroup] = [], blocklists: [Blocklist] = [], appGroups: [AppGroup] = [],
                     profile: Profile? = nil, mode: OperatingMode = .alert, filterEnabled: Bool = true,
-                    allowIncomingFromLocalNetwork: Bool = true, pause: FilterPause? = nil) {
+                    allowIncomingFromLocalNetwork: Bool = true, pause: FilterPause? = nil, lockdown: Bool = false,
+                    monitorOnly: Bool = false) {
             self.rules = rules; self.groups = groups; self.blocklists = blocklists; self.appGroups = appGroups
             self.profile = profile; self.mode = mode; self.filterEnabled = filterEnabled
-            self.allowIncomingFromLocalNetwork = allowIncomingFromLocalNetwork; self.pause = pause
+            self.allowIncomingFromLocalNetwork = allowIncomingFromLocalNetwork; self.pause = pause; self.lockdown = lockdown
+            self.monitorOnly = monitorOnly
         }
 
         private enum CodingKeys: String, CodingKey {
-            case rules, groups, blocklists, appGroups, profile, mode, filterEnabled, allowIncomingFromLocalNetwork, pause
+            case rules, groups, blocklists, appGroups, profile, mode, filterEnabled, allowIncomingFromLocalNetwork, pause, lockdown, monitorOnly
         }
 
-        /// Tolerant decoding: a configuration saved by an older version allows the local network.
+        /// Tolerant decoding: a configuration saved by an older version allows the local network and is not locked down.
         public init(from decoder: Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
             self.init(rules: try c.decode([Rule].self, forKey: .rules), groups: try c.decode([RuleGroup].self, forKey: .groups),
@@ -63,7 +71,9 @@ public struct RuleEngine: Sendable {
                       profile: try c.decodeIfPresent(Profile.self, forKey: .profile), mode: try c.decode(OperatingMode.self, forKey: .mode),
                       filterEnabled: try c.decode(Bool.self, forKey: .filterEnabled),
                       allowIncomingFromLocalNetwork: try c.decodeIfPresent(Bool.self, forKey: .allowIncomingFromLocalNetwork) ?? true,
-                      pause: try c.decodeIfPresent(FilterPause.self, forKey: .pause))
+                      pause: try c.decodeIfPresent(FilterPause.self, forKey: .pause),
+                      lockdown: try c.decodeIfPresent(Bool.self, forKey: .lockdown) ?? false,
+                      monitorOnly: try c.decodeIfPresent(Bool.self, forKey: .monitorOnly) ?? false)
         }
     }
 
@@ -73,11 +83,18 @@ public struct RuleEngine: Sendable {
     /// The list versions `blocklistIndex` was built from, in order, so a later engine can reuse it.
     private let indexedLists: [BlocklistVersion]
     private let blocklistNames: [UUID: String]
+    private let blocklistScopes: [UUID: BlocklistScope]
+    /// Resolves a remote IP to its ISO 3166 alpha-2 country code, or nil when unknown.
+    /// Engines without a lookup (e.g. the filter extension, which has no geo database)
+    /// never match geo conditions — see docs.
+    private let countryLookup: (@Sendable (String) -> String?)?
 
     /// - Parameter previous: An engine whose blocklist index is reused when the active lists are the same versions,
     ///   so a rule change does not rebuild an index of hundreds of thousands of entries.
-    public init(_ configuration: Configuration, reusing previous: RuleEngine? = nil) {
+    public init(_ configuration: Configuration, reusing previous: RuleEngine? = nil,
+                countryLookup: (@Sendable (String) -> String?)? = nil) {
         self.configuration = configuration
+        self.countryLookup = countryLookup
         let profile = configuration.profile
         self.activeGroupIDs = Set(configuration.groups.filter { g in
             g.isEnabled && (profile == nil || profile!.enabledGroupIDs.contains(g.id))
@@ -93,17 +110,29 @@ public struct RuleEngine: Sendable {
         }
         self.indexedLists = versions
         self.blocklistNames = Dictionary(configuration.blocklists.map { ($0.id, $0.name) }, uniquingKeysWith: { first, _ in first })
+        self.blocklistScopes = Dictionary(configuration.blocklists.map { ($0.id, $0.scope) }, uniquingKeysWith: { first, _ in first })
     }
 
     public init(rules: [Rule] = [], groups: [RuleGroup] = [], blocklists: [Blocklist] = [], appGroups: [AppGroup] = [],
                 profile: Profile? = nil, mode: OperatingMode = .alert, filterEnabled: Bool = true,
-                allowIncomingFromLocalNetwork: Bool = true) {
+                allowIncomingFromLocalNetwork: Bool = true, countryLookup: (@Sendable (String) -> String?)? = nil) {
         self.init(Configuration(rules: rules, groups: groups, blocklists: blocklists, appGroups: appGroups,
                                 profile: profile, mode: mode, filterEnabled: filterEnabled,
-                                allowIncomingFromLocalNetwork: allowIncomingFromLocalNetwork))
+                                allowIncomingFromLocalNetwork: allowIncomingFromLocalNetwork),
+                  countryLookup: countryLookup)
     }
 
     public func evaluate(_ request: ConnectionRequest, now: Date = Date()) -> Verdict {
+        let verdict = decide(request, now: now)
+        // Lockdown is the panic switch, so it also overrides monitoring mode.
+        guard configuration.monitorOnly, !configuration.lockdown, verdict.action != .allow else { return verdict }
+        // IDS: keep the match — the rule's counters, the monitor and the per-rule traffic stay
+        // meaningful — but never block. The reason says what the rule would have done.
+        return Verdict(action: .allow, source: verdict.source,
+                       reason: "Monitoring mode: “\(verdict.reason)” would have \(verdict.action.title.lowercased()); the connection was allowed")
+    }
+
+    private func decide(_ request: ConnectionRequest, now: Date) -> Verdict {
         let cfg = configuration
         guard cfg.filterEnabled else {
             return Verdict(action: .allow, source: .filterDisabled, reason: "Filter is off, connection not evaluated")
@@ -111,7 +140,7 @@ public struct RuleEngine: Sendable {
         if Self.isSystemDHCP(request) {
             return Verdict(action: .allow, source: .systemEssential, reason: "Network address setup by macOS, always allowed")
         }
-        if let pause = cfg.pause, pause.isActive(at: now) {
+        if let pause = cfg.pause, !cfg.lockdown, pause.isActive(at: now) {
             let until = pause.until.map { "until " + $0.formatted(date: .omitted, time: .shortened) } ?? "until the Mac restarts"
             return Verdict(action: .allow, source: .paused, reason: "Protection is paused \(until), so every connection is allowed")
         }
@@ -121,12 +150,22 @@ public struct RuleEngine: Sendable {
             if best == nil || c.beats(best!) { best = c }
         }
         if request.direction == .outgoing, let hit = blocklistIndex.match(host: request.host, ip: request.ip) {
-            let c = Candidate(blocklist: hit)
-            if best == nil || c.beats(best!) { best = c }
+            // A browsers-only list ignores connections from every other app: the list
+            // then acts as an “ads in browsers” control instead of a global block.
+            let scope = blocklistScopes[hit.listID] ?? .allApps
+            if scope == .allApps || KnownBrowsers.isBrowser(request.app) {
+                let c = Candidate(blocklist: hit)
+                if best == nil || c.beats(best!) { best = c }
+            }
         }
         if let best {
             switch best.kind {
             case .rule(let rule):
+                // In Lockdown an Ask rule cannot prompt — it becomes a deny with the rule as its context.
+                if cfg.lockdown, rule.action != .allow {
+                    return Verdict(action: .deny, source: .lockdown,
+                                   reason: "Lockdown is on: only Allow rules pass (“\(rule.title(appGroups: cfg.appGroups))” would have \(rule.action.title.lowercased()))")
+                }
                 return Verdict(action: rule.action, source: .rule(rule.id), reason: rule.title(appGroups: cfg.appGroups))
             case .blocklist(let hit):
                 let name = blocklistNames[hit.listID] ?? "blocklist"
@@ -141,9 +180,21 @@ public struct RuleEngine: Sendable {
                 return Verdict(action: .allow, source: .localNetworkIncoming,
                                reason: "No rule matched: incoming connections from the local network are allowed")
             }
+            if cfg.lockdown {
+                return Verdict(action: .deny, source: .lockdown,
+                               reason: "Lockdown is on: incoming connections need an explicit Allow rule")
+            }
             let a = cfg.profile?.incomingDefault.action ?? .allow
             return Verdict(action: a, source: .incomingDefault,
                            reason: changed + "No rule matched: incoming connections are \(a == .allow ? "allowed" : "denied") by default")
+        }
+        if cfg.lockdown {
+            // Panic mode cuts the world, not the room: printers, AirPlay, Bonjour and the rest of the LAN stay up.
+            if request.isFromLocalNetwork {
+                return Verdict(action: .allow, source: .lockdown, reason: "Lockdown is on: the local network stays reachable")
+            }
+            return Verdict(action: .deny, source: .lockdown,
+                           reason: changed + "Lockdown is on: only connections with an Allow rule go through")
         }
         let reason: String
         switch cfg.mode {
@@ -198,7 +249,22 @@ public struct RuleEngine: Sendable {
         case .cidr(let range):
             guard let ip = r.ip.flatMap(IPAddress.init), range.contains(ip) else { return false }
         }
+        if !geoMatches(c.geo, r) { return false }
         return c.port.matches(r.port) && c.transport.matches(r.transport) && c.direction.matches(r.direction) && c.interface.matches(r.interface)
+    }
+
+    /// Geo condition: without a country lookup (the filter extension ships no geo
+    /// database) the condition never matches, so geo rules stay inert there instead
+    /// of guessing. An address that cannot be resolved also does not match.
+    private func geoMatches(_ geo: GeoMatcher, _ r: ConnectionRequest) -> Bool {
+        switch geo {
+        case .any: return true
+        case .countries(let list), .except(let list):
+            guard !list.isEmpty, let ip = r.ip, let code = countryLookup?(ip)?.uppercased() else { return false }
+            let contains = list.contains { $0.uppercased() == code }
+            if case .countries = geo { return contains }
+            return !contains
+        }
     }
 
     private struct Candidate {

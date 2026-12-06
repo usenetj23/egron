@@ -26,6 +26,7 @@ struct DataSettings: View {
             }
             Section("Monitoring") {
                 Toggle("Look up host names for addresses", isOn: model.setting(\.resolveHostNames))
+                Toggle("Update subscribed blocklists automatically", isOn: model.setting(\.autoUpdateBlocklists))
             }
             Section {
                 LabeledContent("\(model.rules.count) \(model.rules.count == 1 ? "rule" : "rules") in \(model.groups.count) \(model.groups.count == 1 ? "group" : "groups")") {
@@ -35,6 +36,7 @@ struct DataSettings: View {
                         Button("Import…") { if allowed(.rulesTransfer) { chooseImportFile() } }
                     }
                 }
+                Toggle("Mark rules created from alerts as unapproved", isOn: model.setting(\.markAutoRulesUnapproved))
             } header: {
                 Text("Rules")
             }

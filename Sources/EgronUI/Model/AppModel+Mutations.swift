@@ -17,19 +17,30 @@ extension AppModel {
 
     // MARK: - Mode, filter, profile
 
-    public func setMode(_ newMode: OperatingMode) {
+    public func setMode(_ newMode: OperatingMode, by origin: ChangeOrigin = .app) {
+        guard newMode != mode || origin == .app else { return }
+        guard permitsChange(by: origin) else { return }
         mode = newMode
         persist(.setting(StoreKey.mode, newMode.rawValue))
         pushConfiguration()
     }
 
-    public func setFilterEnabled(_ enabled: Bool) {
+    public func setFilterEnabled(_ enabled: Bool, by origin: ChangeOrigin = .app) {
+        guard permitsChange(by: origin, raisesProtection: enabled) else { return }
         filterEnabled = enabled
         persist(.setting(StoreKey.filterEnabled, enabled ? "1" : "0"))
         let config = engineConfiguration
         scheduleVerdictReevaluation()
         guard let backend else { return }
         Task { await backend.setEnabled(enabled); await backend.apply(configuration: config) }
+    }
+
+    /// IDS mode: the engine keeps evaluating connections and recording which rule matches, but
+    /// every connection is allowed. The catch-all deny rule then acts as a detector, not a wall.
+    public func setMonitorOnly(_ enabled: Bool) {
+        monitorOnly = enabled
+        persist(.setting(StoreKey.monitorOnly, enabled ? "1" : "0"))
+        pushConfiguration()
     }
 
     public func switchProfile(_ id: UUID) {
@@ -50,6 +61,7 @@ extension AppModel {
         network = context
         // A new network often means a new place; the first report comes as the locator starts, which reads anyway.
         if isChange, !isFirst { homeLocator?.refresh() }
+        if isChange { networkChangedForSpoofDetection() }
         guard settings.switchProfilesAutomatically, isFirst || isChange else { return }
         let target = isFirst ? profiles.sorted { $0.sortOrder < $1.sortOrder }.first { $0.matches(context) }
                              : ProfileSwitcher.select(from: profiles, for: context)
@@ -73,11 +85,29 @@ extension AppModel {
         return r
     }
 
+    /// Adds a "block everything nothing else allows" rule to the default group: deny, any app,
+    /// any server, any port, both directions. Rule precedence never depends on order, so this
+    /// only catches what no earlier rule allows — the Stormshield-style "block all at the end".
+    @discardableResult
+    public func addCatchAllRule() -> Rule? {
+        guard let g = defaultGroup else {
+            fail("No rule group", "Create a rule group before adding a catch-all rule.")
+            return nil
+        }
+        let condition = RuleCondition(app: .any, server: .any, port: .any, transport: .any, direction: .both)
+        return addRule(Rule(name: "Catch-All",
+                            notes: "Blocks everything no earlier rule allows. Add specific allow rules above this one.",
+                            action: .deny, condition: condition, groupID: g.id))
+    }
+
     public func updateRule(_ rule: Rule) {
         guard let i = rules.firstIndex(where: { $0.id == rule.id }) else { return }
         if let issue = validate(rule).first { fail("Can’t save the rule", issue); return }
-        rules[i] = rule
-        persist(.rules([rule]))
+        // Saving is a change to the rule itself — the "Modified" smart list keys off this.
+        var updated = rule
+        updated.modifiedAt = Date()
+        rules[i] = updated
+        persist(.rules([updated]))
         pushConfiguration()
     }
 
@@ -94,7 +124,7 @@ extension AppModel {
     @discardableResult
     public func duplicateRule(_ id: UUID) -> Rule? {
         guard var r = rule(id: id) else { return nil }
-        r.id = UUID(); r.matchCount = 0; r.lastMatchedAt = nil; r.createdAt = Date()
+        r.id = UUID(); r.matchCount = 0; r.lastMatchedAt = nil; r.modifiedAt = nil; r.createdAt = Date()
         if !r.name.isEmpty { r.name += " copy" }
         return addRule(r)
     }
@@ -102,6 +132,7 @@ extension AppModel {
     public func toggleRule(_ id: UUID) {
         guard let i = rules.firstIndex(where: { $0.id == id }) else { return }
         rules[i].isEnabled.toggle()
+        rules[i].modifiedAt = Date()
         persist(.rules([rules[i]]))
         pushConfiguration()
     }
@@ -109,6 +140,20 @@ extension AppModel {
     public func setRuleEnabled(_ id: UUID, _ enabled: Bool) {
         guard let i = rules.firstIndex(where: { $0.id == id }), rules[i].isEnabled != enabled else { return }
         toggleRule(id)
+    }
+
+    /// Moves a rule out of the review queue: the user has looked at it, so it is no longer auto-made.
+    public func approveRule(_ id: UUID) {
+        guard let i = rules.firstIndex(where: { $0.id == id }), rules[i].isUnapproved else { return }
+        rules[i].isUnapproved = false
+        persist(.rules([rules[i]]))
+    }
+
+    /// Approves every rule in the review queue in one go.
+    public func approveAllUnapproved() {
+        let ids = rules.filter(\.isUnapproved).map(\.id)
+        guard !ids.isEmpty else { return }
+        for id in ids { approveRule(id) }
     }
 
     public func setRuleAction(_ id: UUID, _ action: RuleAction) {
@@ -409,6 +454,7 @@ extension AppModel {
     /// The built-in Known Trackers list cannot be removed, only turned off.
     public func removeBlocklist(_ id: UUID) {
         guard blocklists.first(where: { $0.id == id })?.isBuiltIn != true else { return }
+        if blocklists.contains(where: { $0.id == id && $0.feedAuth != nil }) { feedCredentials.removeAPIKey(for: id) }
         blocklists.removeAll { $0.id == id }
         for i in profiles.indices where profiles[i].enabledBlocklistIDs.remove(id) != nil { persist(.profiles([profiles[i]])) }
         if selectedBlocklistID == id { selectedBlocklistID = nil }
@@ -425,7 +471,11 @@ extension AppModel {
         // now decide the connection as answered, no further rule is needed.
         let repinned = decision.action == .allow ? repinChangedProgramRules(for: alert.app) : []
         let settled = !repinned.isEmpty && evaluate(alert.request).map { $0.action == decision.action && $0.isExplicit } == true
-        if !settled, let g = defaultGroup, let rule = decision.makeRule(for: alert, groupID: g.id) { addRule(rule) }
+        if !settled, let g = defaultGroup, let rule = decision.makeRule(for: alert, groupID: g.id) {
+            // A rule the app made from an alert answer is auto-made, not user-authored; when the setting asks for it,
+            // it lands in the review queue instead of silently joining the main list.
+            if settings.markAutoRulesUnapproved { var r = rule; r.isUnapproved = true; addRule(r) } else { addRule(rule) }
+        }
         if decision.remember == .untilQuit { for a in answered { if let pid = a.pid { watchProcess(pid, of: a.app) } } }
         guard let backend else { return }
         for a in answered { await backend.resolve(alert: a, decision: decision) }
@@ -442,7 +492,8 @@ extension AppModel {
             // As in `resolveAlert`: a changed program's rules move to the new build, and may decide it already.
             if decision.action == .allow, !repinChangedProgramRules(for: alert.app).isEmpty,
                evaluate(alert.request).map({ $0.action == decision.action && $0.isExplicit }) == true { continue }
-            guard let g = defaultGroup, let rule = decision.makeRule(for: alert, groupID: g.id) else { continue }
+            guard let g = defaultGroup, var rule = decision.makeRule(for: alert, groupID: g.id) else { continue }
+            if settings.markAutoRulesUnapproved { rule.isUnapproved = true }
             let same: (Rule) -> Bool = { $0.action == rule.action && $0.condition == rule.condition && $0.lifetime == rule.lifetime }
             guard !made.contains(where: same), !rules.contains(where: same), validate(rule).isEmpty else { continue }
             made.append(rule)
@@ -539,6 +590,8 @@ extension AppModel {
     public func navigate(to route: Route, search: String = "") {
         if self.route != route || !search.isEmpty { searchText = search }
         if route == .networkMonitor && !search.isEmpty { monitorFilter = MonitorFilter() }
+        // Any navigation leaves the rules-list focus behind; the monitor's own banner clears it explicitly.
+        monitorFocusApp = nil
         self.route = route
         rememberRoute()
         windowOpener?()
@@ -574,11 +627,15 @@ extension AppModel {
 
     // MARK: - Settings, history, import/export
 
-    public func updateSettings(_ change: (inout AppSettings) -> Void) {
+    public func updateSettings(by origin: ChangeOrigin = .app, _ change: (inout AppSettings) -> Void) {
         var updated = settings
         change(&updated)
-        if updated.launchAtLogin != settings.launchAtLogin { updated.launchAtLogin = applyLoginItem(updated.launchAtLogin) }
         guard updated != settings else { return }   // no-op writes must not invalidate observers
+        guard permitsChange(by: origin) else { return }
+        if updated.launchAtLogin != settings.launchAtLogin { updated.launchAtLogin = applyLoginItem(updated.launchAtLogin) }
+        guard updated != settings else { return }
+        // Turning the lock on must not lock out the user who just did it; it locks when Settings closes.
+        if updated.settingsEditingProtected && !settings.settingsEditingProtected { settingsUnlocked = true }
         if updated.showLocations != settings.showLocations {
             dataVersion &+= 1
             if !updated.showLocations && monitorGrouping == .countries { monitorGrouping = .apps }
@@ -586,9 +643,20 @@ extension AppModel {
         let alertsSwitchedOff = settings.showAlerts && !updated.showAlerts
         let allowancesChanged = updated.allowIncomingFromLocalNetwork != settings.allowIncomingFromLocalNetwork
         let homeSourceChanged = updated.homeLocationSource != settings.homeLocationSource
+        let dnsChanged = updated.dnsProtectionEnabled != settings.dnsProtectionEnabled
+            || updated.dnsUpstreamURL != settings.dnsUpstreamURL
+            || updated.dnsBlockedSuffixes != settings.dnsBlockedSuffixes
+        let tripwiresChanged = updated.tripwireCanariesEnabled != settings.tripwireCanariesEnabled
+            || updated.tripwireCanaryLocation != settings.tripwireCanaryLocation
+            || updated.honeyPortEnabled != settings.honeyPortEnabled
+            || updated.spoofDetectionEnabled != settings.spoofDetectionEnabled
         settings = updated
         if allowancesChanged { pushConfiguration() }
         if homeSourceChanged { syncHomeLocator() } else { refreshHomeLocation() }
+        if tripwiresChanged { applyTripwireSettings() }
+        // The resolver holds an immutable policy and upstream set, so any DNS setting
+        // change means a restart (see AppModel+DNSResolver).
+        if dnsChanged { refreshDNSResolver() }
         if alertsSwitchedOff, let queue = alertQueue {
             releaseUnasked(queue.alerts.flatMap { queue.resolve($0) })
         }
@@ -701,5 +769,125 @@ extension AppModel {
         }
         pushConfiguration()
         return summary
+    }
+}
+
+/// What a rule file import changed. Warnings carry everything the importer could not map
+/// faithfully (bpf rules, app groups, invalid entries) so the summary can be honest about them.
+public struct RuleFileImportSummary: Sendable {
+    public var addedRules: Int
+    public var addedBlocklists: Int
+    public var updatedBlocklists: Int
+    public var listEntries: Int
+    public var skippedRules: Int
+    public var addedGroups: Int
+    public var warnings: [String]
+
+    public init(addedRules: Int = 0, addedBlocklists: Int = 0, updatedBlocklists: Int = 0,
+                listEntries: Int = 0, skippedRules: Int = 0, addedGroups: Int = 0, warnings: [String] = []) {
+        self.addedRules = addedRules; self.addedBlocklists = addedBlocklists
+        self.updatedBlocklists = updatedBlocklists; self.listEntries = listEntries
+        self.skippedRules = skippedRules; self.addedGroups = addedGroups; self.warnings = warnings
+    }
+}
+
+extension AppModel {
+
+    /// Imports a JSON rule file (`.lsrules`). Rule conversion lives in
+    /// `RuleFileImport`; this method places the result: list rules become blocklists whose
+    /// entries are also written to `Application Support/Egron/imports/` so the normal imported-list
+    /// flow can re-read them, the rules land in one group (reused by name on re-import), and rules
+    /// that already exist with the same action and condition are skipped — re-importing refreshes
+    /// lists without duplicating rules.
+    @discardableResult
+    public func importRuleFile(from data: Data) throws -> RuleFileImportSummary {
+        try importRuleFile(try RuleFileImport.parse(data))
+    }
+
+    @discardableResult
+    public func importRuleFile(_ result: RuleFileImport.Result) throws -> RuleFileImportSummary {
+        var summary = RuleFileImportSummary(skippedRules: result.skippedRules, warnings: result.warnings)
+
+        // 1. Blocklists distilled from "remote": "list" deny rules. Entry files live next to the
+        // database so the normal imported-list flow can re-read them; an in-memory store (tests)
+        // keeps the entries in the database only and writes no files.
+        let importsDir = (store.url?.deletingLastPathComponent() ?? Store.defaultURL().deletingLastPathComponent())
+            .appendingPathComponent("imports", isDirectory: true)
+        let writeFiles = store.url != nil
+        if writeFiles {
+            try FileManager.default.createDirectory(at: importsDir, withIntermediateDirectories: true)
+        }
+        for lb in result.blocklists where !lb.entries.isEmpty {
+            let fileURL = importsDir.appendingPathComponent(Self.safeListFileName(lb.name))
+            if writeFiles {
+                try lb.entries.map(\.value).joined(separator: "\n").write(to: fileURL, atomically: true, encoding: .utf8)
+            }
+            // A re-import of the same file finds its list by the file it was written to, never by name alone.
+            if let idx = blocklists.firstIndex(where: { $0.source == .imported(path: fileURL.path) }) {
+                blocklists[idx].entries = lb.entries
+                blocklists[idx].updatedAt = Date()
+                persist(.blocklist(blocklists[idx], withEntries: true))
+                summary.updatedBlocklists += 1
+            } else {
+                var list = Blocklist(name: lb.name, summary: "Imported from a rule file",
+                                     source: .imported(path: fileURL.path), entries: lb.entries)
+                list.sortOrder = (blocklists.map(\.sortOrder).max() ?? -1) + 1
+                blocklists.append(list)
+                persist(.blocklist(list, withEntries: true))
+                if var p = activeProfile { p.enabledBlocklistIDs.insert(list.id); updateProfile(p) }
+                summary.addedBlocklists += 1
+            }
+            summary.listEntries += lb.entries.count
+        }
+
+        // 2. One group for the imported rules, reused by name so re-imports do not pile up.
+        let group: RuleGroup
+        if let existing = groups.first(where: { $0.name == result.group.name }) {
+            group = existing
+        } else {
+            var g = result.group
+            g.sortOrder = (groups.map(\.sortOrder).max() ?? -1) + 1
+            groups.append(g)
+            persist(.groups([g]))
+            if var p = activeProfile { p.enabledGroupIDs.insert(g.id); updateProfile(p) }
+            group = g
+            summary.addedGroups = 1
+        }
+
+        // 3. Rules: skip duplicates (same action and condition already in the group), keep order.
+        // Identity includes the flags: a disabled or priority twin of an existing rule is a
+        // different construct in the file, and dropping it would silently lose the flag.
+        struct RuleIdentity: Hashable { let action: RuleAction; let condition: RuleCondition; let isEnabled: Bool; let isPriority: Bool }
+        var known = Set(rules.filter { $0.groupID == group.id }
+            .map { RuleIdentity(action: $0.action, condition: $0.condition, isEnabled: $0.isEnabled, isPriority: $0.isPriority) })
+        var nextSort = (rules.filter { $0.groupID == group.id }.map(\.sortOrder).max() ?? -1) + 1
+        var newRules: [Rule] = []
+        for var r in result.rules {
+            r.groupID = group.id
+            if let issue = validate(r).first {
+                summary.skippedRules += 1
+                summary.warnings.append("\(r.title(appGroups: appGroups)): \(issue): skipped")
+                continue
+            }
+            guard known.insert(RuleIdentity(action: r.action, condition: r.condition, isEnabled: r.isEnabled, isPriority: r.isPriority)).inserted else {
+                summary.skippedRules += 1; continue
+            }
+            r.sortOrder = nextSort; nextSort += 1
+            newRules.append(r)
+        }
+        rules.append(contentsOf: newRules)
+        persist(.rules(newRules))
+        summary.addedRules = newRules.count
+        pushConfiguration()
+        return summary
+    }
+
+    /// Filesystem-safe name for a distilled list file ("Imported list 3" → "imported-list-3.txt").
+    static func safeListFileName(_ name: String) -> String {
+        let slug = name.lowercased()
+            .components(separatedBy: CharacterSet.alphanumerics.inverted)
+            .filter { !$0.isEmpty }
+            .joined(separator: "-")
+        return (slug.isEmpty ? "imported-list" : slug) + ".txt"
     }
 }

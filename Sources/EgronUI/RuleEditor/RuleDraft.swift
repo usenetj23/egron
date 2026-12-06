@@ -8,6 +8,7 @@ struct RuleDraft {
     enum ServerKind: Hashable { case any, domain, host, address }
     enum PortKind: Hashable { case any, single, range }
     enum InterfaceKind: Hashable { case any, kind, named }
+    enum GeoKind: Hashable { case any, countries, except }
     enum LifetimeChoice: Hashable { case forever, untilQuit, untilRestart, hour, until }
 
     /// Identity, statistics and flags the editor does not change.
@@ -29,6 +30,9 @@ struct RuleDraft {
     var interfaceKind: InterfaceKind
     var interfaceType: NetworkInterface.Kind
     var interfaceName: String
+    /// Geographic scope of the rule: any country, only these, or every country except these.
+    var geoKind: GeoKind
+    var geoText: String
 
     var lifetime: LifetimeChoice
     var untilDate: Date
@@ -69,6 +73,11 @@ struct RuleDraft {
         case .any: interfaceKind = .any; interfaceType = .wifi; interfaceName = ""
         case .kind(let k): interfaceKind = .kind; interfaceType = k; interfaceName = ""
         case .named(let n): interfaceKind = .named; interfaceType = .wifi; interfaceName = n
+        }
+        switch c.geo {
+        case .any: geoKind = .any; geoText = ""
+        case .countries(let codes): geoKind = .countries; geoText = codes.joined(separator: ", ")
+        case .except(let codes): geoKind = .except; geoText = codes.joined(separator: ", ")
         }
         switch rule.lifetime {
         case .forever: lifetime = .forever; untilDate = now.addingTimeInterval(86_400)
@@ -174,6 +183,25 @@ struct RuleDraft {
             if n.isEmpty { errors.append("Enter an interface name, for example en0."); interface = .any } else { interface = .named(n) }
         }
 
+        let geo: GeoMatcher
+        switch geoKind {
+        case .any: geo = .any
+        case .countries, .except:
+            let codes = geoText.split(whereSeparator: { $0 == "," || $0 == ";" || $0 == " " || $0 == "\n" })
+                .map { $0.trimmingCharacters(in: .whitespaces).uppercased() }
+                .filter { !$0.isEmpty }
+            let bad = codes.filter { $0.count != 2 || !$0.allSatisfy(\.isLetter) }
+            if codes.isEmpty {
+                errors.append(geoKind == .countries ? "Enter at least one country code, for example PL or US, DE." : "Enter at least one country code to exclude.")
+                geo = .any
+            } else if !bad.isEmpty {
+                errors.append("“\(bad.joined(separator: ", "))” is not a two-letter country code. Use ISO 3166-1 alpha-2, for example PL, US, DE.")
+                geo = .any
+            } else {
+                geo = geoKind == .countries ? .countries(codes) : .except(codes)
+            }
+        }
+
         let life: RuleLifetime
         switch lifetime {
         case .forever: life = .forever
@@ -191,7 +219,7 @@ struct RuleDraft {
 
         var rule = base
         rule.action = action
-        rule.condition = RuleCondition(app: app, server: server, port: port, transport: transport, direction: direction, interface: interface)
+        rule.condition = RuleCondition(app: app, server: server, port: port, transport: transport, direction: direction, interface: interface, geo: geo)
         rule.lifetime = life
         rule.groupID = groupID
         rule.name = name.trimmingCharacters(in: .whitespacesAndNewlines)

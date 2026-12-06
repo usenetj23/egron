@@ -25,6 +25,15 @@ public struct RootView: View {
         .frame(minWidth: 1100, minHeight: 700)
         .sheet(item: $model.ruleEditorRequest) { request in RuleEditorSheet(request: request) }
         .sheet(item: $model.proPrompt) { feature in ProUpgradeSheet(feature: feature) }
+        // The first-run card waits until the other first-run questions are answered.
+        .sheet(isPresented: Binding(get: { model.isLoaded && model.lastError == nil && !model.appleServicesOfferPending
+                                           && !model.trackerListOfferPending && !model.settings.hasCompletedOnboarding },
+                                    set: { shown in if !shown { model.updateSettings { $0.hasCompletedOnboarding = true } } })) {
+            OnboardingSheet()
+        }
+        .sheet(isPresented: Binding(get: { model.blocklistSubscribeRequested }, set: { model.blocklistSubscribeRequested = $0 })) {
+            BlocklistSubscribeSheet(onSubscribed: { id in model.selectedBlocklistID = id })
+        }
         .alert(model.lastError?.title ?? "Error", isPresented: Binding(get: { model.lastError != nil }, set: { if !$0 { model.lastError = nil } }),
                presenting: model.lastError) { _ in Button("OK", role: .cancel) {} } message: { Text($0.message) }
         .alert("Allow Apple services?", isPresented: Binding(get: { model.isLoaded && model.lastError == nil && model.appleServicesOfferPending },
@@ -52,6 +61,7 @@ struct RouteContent: View {
         case .networkMonitor: NetworkMonitorScreen()
         case .traffic: TrafficScreen()
         case .map: MapScreen()
+        case .alerts: AlertsScreen()
         case .rules: RulesScreen()
         case .applications: ApplicationsScreen()
         case .profiles: ProfilesScreen()

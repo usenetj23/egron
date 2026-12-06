@@ -25,10 +25,25 @@ struct GeneralSettings: View {
                     }
                 }
                 Toggle("Show menu bar icon", isOn: model.setting(\.showMenuBarIcon))
+                if model.settings.showMenuBarIcon {
+                    Picker("Menu bar shows", selection: model.setting(\.menuBarDisplay)) {
+                        ForEach(AppSettings.MenuBarDisplay.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                }
                 Toggle("Show Dock icon", isOn: model.setting(\.showDockIcon))
                     .disabled(!model.settings.showMenuBarIcon)
                     .help("With the menu bar icon hidden, the Dock icon always shows. It also shows while an Egron window is open.")
                 Toggle("Ask before quitting", isOn: model.setting(\.askBeforeQuitting))
+            }
+            Section {
+                Toggle("Require authentication to change settings", isOn: model.setting(\.settingsEditingProtected))
+                if model.settings.settingsEditingProtected {
+                    LabeledContent("Settings lock") {
+                        Button("Lock Now") { model.lockSettings() }
+                    }
+                }
+            } header: {
+                Text("Settings Lock")
             }
             if let updater = model.softwareUpdater { updatesSection(updater) }
             aboutSection
