@@ -234,6 +234,23 @@ public struct RuleEngine: Sendable {
         }
     }
 
+    /// True when an active rule written for this app (not for every app) names a host or a domain.
+    public func hasNamedServerRule(for app: AppIdentity, now: Date = Date()) -> Bool {
+        configuration.rules.contains { rule in
+            guard rule.isEnabled, activeGroupIDs.contains(rule.groupID), !rule.lifetime.isExpired(at: now) else { return false }
+            switch rule.condition.server {
+            case .host, .domain: break
+            case .any, .cidr: return false
+            }
+            switch rule.condition.app {
+            case .any: return false
+            case .app(let ref): return ref.matches(app)
+            case .group(let id): return configuration.appGroups.first(where: { $0.id == id })?.contains(app) == true
+            case .appleServices: return AppleServices.contains(app)
+            }
+        }
+    }
+
     public func matches(_ c: RuleCondition, _ r: ConnectionRequest) -> Bool {
         switch c.app {
         case .any: break

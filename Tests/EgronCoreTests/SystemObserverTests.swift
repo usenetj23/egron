@@ -22,6 +22,62 @@ struct SystemObserverTests {
         #expect(wild.remoteAddress == nil && wild.localAddress == nil && wild.localPort == 5353)
     }
 
+    private static func sample(_ lines: [String]) -> [ProcessSample] {
+        NettopParser.group(lines.compactMap(NettopParser.parse(line:)))
+    }
+
+    private static func connection(_ app: AppIdentity, ip: String) -> Connection {
+        Connection(app: app, endpoint: Endpoint(host: nil, ip: ip, port: 443, transport: .tcp),
+                   verdict: Verdict(action: .allow, source: .filterDisabled, reason: "test"))
+    }
+
+    @Test func asksOnlyWhenNoRuleSettlesAndNoNamedRuleExistsForTheApp() {
+        let unknown = Self.connection(Fx.node, ip: "203.0.113.24")
+        #expect(SystemObserverBackend.shouldAsk(unknown, engine: Fx.engine([]), now: Fx.t0))
+        // Silent modes and an explicit address rule settle the connection.
+        #expect(!SystemObserverBackend.shouldAsk(unknown, engine: Fx.engine([], mode: .silentAllow), now: Fx.t0))
+        let byAddress = Fx.rule(.allow, app: .app(Fx.node.ref()), server: .cidr(CIDR("203.0.113.0/24")!))
+        #expect(!SystemObserverBackend.shouldAsk(unknown, engine: Fx.engine([byAddress]), now: Fx.t0))
+        // A domain rule for this app cannot match an address, so the app is not asked about every address.
+        let byDomain = Fx.rule(.allow, app: .app(Fx.node.ref()), server: .domain("example.com"))
+        #expect(!SystemObserverBackend.shouldAsk(unknown, engine: Fx.engine([byDomain]), now: Fx.t0))
+        // A domain rule for every app, or for another app, does not silence this one.
+        let global = Fx.rule(.deny, server: .domain("tracker.example"))
+        let other = Fx.rule(.allow, app: .app(Fx.slack.ref()), server: .domain("slack.com"))
+        #expect(SystemObserverBackend.shouldAsk(unknown, engine: Fx.engine([global, other]), now: Fx.t0))
+    }
+
+    @Test func socketsOpenAtTheStartAreNeverAskedAboutEvenWhenHeldForReverseDNS() async throws {
+        let backend = SystemObserverBackend()
+        await backend.setReverseDNS(true)
+        await backend.apply(configuration: RuleEngine.Configuration(groups: [Fx.group], mode: .alert))
+        let preexisting = "tcp4 10.0.0.2:50000<->203.0.113.24:443,en0,Established,"
+        let fresh = "tcp4 10.0.0.2:50001<->203.0.113.25:443,en0,Established,"
+        // The pre-existing socket is held while its name resolves, then opened in a later sample.
+        await backend.ingest(Self.sample(["tool.99999,,,0,0,", preexisting + "1000,100,"]))
+        for _ in 0..<3 { await backend.ingest(Self.sample(["tool.99999,,,0,0,", preexisting + "1500,100,"])) }
+        // A connection opened after observation began is asked about.
+        await backend.ingest(Self.sample(["tool.99999,,,0,0,", preexisting + "1500,100,", fresh + "10,10,"]))
+        for _ in 0..<3 { await backend.ingest(Self.sample(["tool.99999,,,0,0,", preexisting + "1500,100,", fresh + "10,10,"])) }
+
+        var alerts = backend.pendingAlerts.makeAsyncIterator()
+        let first = try #require(await alerts.next())
+        #expect(first.endpoint.ip == "203.0.113.25")
+
+        // Only the growth since observation began is reported for the pre-existing socket.
+        var received: UInt64 = 0
+        var events = backend.connectionEvents.makeAsyncIterator()
+        var opened: Set<String> = []
+        while opened.count < 2, let event = await events.next() {
+            switch event {
+            case .opened(let c): opened.insert(c.endpoint.ip)
+            case .traffic(_, _, let bytesReceived, _): received += bytesReceived
+            default: break
+            }
+        }
+        #expect(received <= 500)
+    }
+
     @Test func identicalSocketsAreSummedNotAlternated() {
         let lines = ["udp4 *:*<->*:*,,,100,10,", "udp4 *:*<->*:*,,,5000,20,", "tcp4 10.0.0.2:5<->1.2.3.4:443,en0,Established,7,8,"]
         let sockets = lines.compactMap { line -> SocketSample? in

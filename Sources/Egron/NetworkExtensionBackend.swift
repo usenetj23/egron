@@ -303,6 +303,7 @@ actor FailoverBackend: FilterBackend {
             Task { for await s in fallback.statusStream { self.fallbackStatus(s) } },
             Task { for await e in fallback.connectionEvents { self.forward(e, fromPrimary: false) } },
             Task { for await t in fallback.trafficSamples { self.forward(t, fromPrimary: false) } },
+            Task { for await a in fallback.pendingAlerts { self.forwardFallback(a) } },
         ]
         await startFallback()
         await primary.start()
@@ -351,4 +352,6 @@ actor FailoverBackend: FilterBackend {
     private func forward(_ e: ConnectionEvent, fromPrimary: Bool) { if fromPrimary == usingPrimary { events.yield(e) } }
     private func forward(_ t: TrafficSampleEvent, fromPrimary: Bool) { if fromPrimary == usingPrimary { traffic.yield(t) } }
     private func forward(_ a: PendingAlert) { alerts.yield(a) }
+    /// The observer prompts for connections no rule settles; only while it is the backend in use.
+    private func forwardFallback(_ a: PendingAlert) { if !usingPrimary { alerts.yield(a) } }
 }

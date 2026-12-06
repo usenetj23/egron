@@ -27,6 +27,9 @@ public actor SystemObserverBackend: FilterBackend {
         var lastIn: UInt64 = 0
         var lastOut: UInt64 = 0
         var waited = 0
+        /// Already open when observation began: it sets the byte baseline and is never asked about,
+        /// even when reverse DNS holds it past the first sample.
+        var preexisting = false
     }
     /// Keyed by "pid|socket key".
     private var sockets: [String: SocketState] = [:]
@@ -35,6 +38,10 @@ public actor SystemObserverBackend: FilterBackend {
     private var hostNames: [String: String?] = [:]
     private var lookupsInFlight: Set<String> = []
     private var firstSample = true
+    /// Rule engine rebuilt from the configuration the model applies. It decides which observed connections no
+    /// rule settles, so Alert Mode can prompt for them. No geo lookup is wired: like the filter extension,
+    /// this observer has no geo database, so geo conditions never match here.
+    private var engine: RuleEngine?
     private let interfaces = InterfaceResolver()
 
     public init(resolver: AppIdentityResolver = AppIdentityResolver()) {
@@ -42,7 +49,7 @@ public actor SystemObserverBackend: FilterBackend {
         (statusStream, status) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(8))
         (connectionEvents, events) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(20_000))
         (trafficSamples, traffic) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(20_000))
-        (pendingAlerts, alerts) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
+        (pendingAlerts, alerts) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(64))
     }
 
     /// Resolves host names of new remote addresses with PTR queries (off by default).
@@ -64,9 +71,13 @@ public actor SystemObserverBackend: FilterBackend {
         sockets.removeAll(); liveConnectionRefs.removeAll(); knownPIDs.removeAll(); firstSample = true
     }
 
-    /// Observation cannot enforce rules: the configuration is not used.
-    public func apply(configuration: FilterConfiguration) async {}
+    /// Observation cannot enforce rules, but the configuration still drives alerts: the engine built from it
+    /// decides which observed connections no rule settles, and Alert Mode prompts for those.
+    public func apply(configuration: FilterConfiguration) async {
+        engine = RuleEngine(configuration, reusing: engine)
+    }
     public func setEnabled(_ enabled: Bool) async { if running { status.yield(.monitoringOnly) } }
+    /// Nothing is held in observation mode, so an answer only matters for the rule the model creates.
     public func resolve(alert: PendingAlert, decision: AlertDecision) async {}
 
     // MARK: - nettop process
@@ -128,7 +139,7 @@ public actor SystemObserverBackend: FilterBackend {
 
     // MARK: - Samples
 
-    private func ingest(_ processes: [ProcessSample]) {
+    func ingest(_ processes: [ProcessSample]) {
         let now = Date()
         restartDelay = .seconds(1)
         var seenSockets: Set<String> = []
@@ -145,6 +156,11 @@ public actor SystemObserverBackend: FilterBackend {
                 seenSockets.insert(key)
                 var state = sockets[key] ?? SocketState(appID: app.id)
                 let isNew = sockets[key] == nil
+                // Sockets that already existed when observation began only set the baseline.
+                if isNew && firstSample {
+                    state.preexisting = true
+                    state.lastIn = socket.bytesIn; state.lastOut = socket.bytesOut
+                }
 
                 let remote = reportableRemote(socket)
                 if state.connectionID == nil, let remote {
@@ -167,9 +183,16 @@ public actor SystemObserverBackend: FilterBackend {
                     state.connectionID = connection.id
                     liveConnectionRefs[connection.id, default: 0] += 1
                     events.yield(.opened(connection))
+                    // Alert Mode: a connection no rule settled is asked about. The observer cannot hold it,
+                    // because nettop sees it after the fact, so this prompts for a rule that decides the next
+                    // one. Sockets of the first nettop sample only set the baseline: those connections were
+                    // already open when observation began, so asking about them would be noise.
+                    if !state.preexisting, let engine, Self.shouldAsk(connection, engine: engine, now: now) {
+                        alerts.yield(PendingAlert(app: connection.app, endpoint: connection.endpoint, direction: connection.direction,
+                                                  interface: connection.interface, pid: connection.pid))
+                    }
                 }
 
-                // Sockets that already existed when observation began only set the baseline.
                 let baseline = isNew && firstSample
                 let deltaIn = baseline || socket.bytesIn < state.lastIn ? 0 : socket.bytesIn - state.lastIn
                 let deltaOut = baseline || socket.bytesOut < state.lastOut ? 0 : socket.bytesOut - state.lastOut
@@ -211,6 +234,18 @@ public actor SystemObserverBackend: FilterBackend {
             traffic.yield(TrafficSampleEvent(app: entry.app, at: now, bytesIn: entry.bytesIn, bytesOut: entry.bytesOut))
         }
         firstSample = false
+    }
+
+    /// Whether an observed connection deserves an Alert Mode prompt: no rule settles it, and the app has no rule
+    /// that names a host or domain. nettop reports addresses, not the names an app looked up (reverse DNS gives a
+    /// provider's PTR name at best), so host and domain rules can never match here. Prompting for an app the user
+    /// already wrote such rules for would ask again for every address its servers rotate through, and the answer
+    /// would only add an address rule the next rotation misses.
+    static func shouldAsk(_ connection: Connection, engine: RuleEngine, now: Date) -> Bool {
+        let request = ConnectionRequest(app: connection.app, endpoint: connection.endpoint,
+                                        direction: connection.direction, interface: connection.interface)
+        guard engine.evaluate(request, now: now).action == .ask else { return false }
+        return !engine.hasNamedServerRule(for: connection.app, now: now)
     }
 
     /// Unconnected UDP sockets of one process print identically, so their counters are summed and tracked as one.

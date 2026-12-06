@@ -6,6 +6,9 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **Connection alerts without the filter extension.** In monitoring-only mode Egron now asks about connections no
+  rule decides. It sees them only after they open, so your answer decides the next connection; connections that
+  were already open when Egron started are never asked about.
 - **Suggested actions on alerts.** Each alert shows a suggested next step: the local model's recommendation when
   one is configured, otherwise the detector's own first step. Only threat intelligence or correlated findings ever
   suggest blocking, and no alert suggests allowing.
