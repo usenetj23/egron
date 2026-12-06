@@ -6,6 +6,8 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **Local Services screen.** Listening ports with their current clients, a socket list, configured MCP servers and
+  connections to AI providers. Block incoming connections to a program from its details.
 - **Capture analyzer.** Packet Captures now lists files in a sidebar and shows conversations, a packet inspector,
   advice with ready block rules and 20 built in packet rules. Toolbar buttons have tooltips. The layout follows the idea
   of Tracexy (session first); the code is Egron's own.

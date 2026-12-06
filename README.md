@@ -45,6 +45,7 @@ The firewall is free: monitoring, alerts, rules, blocking and tracker protection
 - **Packet rules**: import Suricata or Snort rule files and check saved captures against them, after the fact and without blocking. Supported: header, content with its positions, dsize, itype and icode; other rules are listed as not supported.
 - **DNS record types**: DNS Protection can refuse chosen record types (TXT, NULL, ANY, HTTPS and others) for every name without a hosts override.
 - **Capture analyzer**: a capture read as conversations with protocol filters and traffic over time, each packet opened layer by layer beside its bytes, suggestions on what to do with one click rules, and 20 ready packet rules. While capturing, the view refreshes every few seconds.
+- **Local Services**: which of your programs listen on which port and who is connected (local AI model servers are named), every TCP and UDP socket, the MCP servers your AI tools are set up with, and which apps talk to AI providers.
 - **Services**: block TeamViewer, AnyDesk, VPNs, social networks, messengers, AI assistants, encrypted DNS and more with one switch each. The list is built in, so blocking downloads nothing; for Tor exit nodes and malicious addresses there are online lists under Blocklists.
 - **Packet Captures**: record packets with the system's `tcpdump` (macOS asks for an administrator password), filtered by interface, protocol, host and port, and read the conversations and payload signals in Egron. The files stay on your Mac.
 - **Tidy Up**: finds redundant rules, rules that never match, and rules for apps that are no longer installed.
@@ -108,8 +109,11 @@ Based on each project's own website and documentation in December 2026, not on t
   - The webhook address you enter in Settings (Discord, Slack or Telegram). Off by default; only the text of new critical findings, and of the kinds you switch Webhook on for in Detections, is posted.
   - Your DNS resolver, for `example.com`, when you run the checks in Settings > Diagnostics.
   - The syslog server you enter in Settings. Off by default; each new finding is sent to it unencrypted over UDP.
+  - `http://127.0.0.1:<port>/v1/models` on this Mac, only when you click Ask for Models in Local Services.
   - The upstream DNS resolver you enter for DNS Protection. Off by default; when on, Egron forwards the lookups it does not block or override. With no upstream entered they go to the server your Mac would have asked anyway.
 - The Map uses Apple Maps by default, which loads map imagery from Apple for the area on screen. Choose the Outlines style to keep the Map fully offline: Egron then draws it from bundled data.
+
+Local Services reads, only while it is open, the output of `lsof` and `ps` and the MCP settings files of Claude Code, Claude Desktop, Cursor, VS Code, Windsurf, Codex, Gemini CLI, Zed and LM Studio. Environment values and headers are not read into the app, and arguments that look like keys are masked. Nothing of it is stored or sent anywhere.
 
 ## How it works
 

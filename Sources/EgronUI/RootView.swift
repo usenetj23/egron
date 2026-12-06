@@ -68,6 +68,7 @@ struct RouteContent: View {
         case .blocklists: BlocklistsScreen()
         case .services: ServicesScreen()
         case .detections: DetectionsScreen()
+        case .localServices: LocalServicesScreen()
         case .trackers: TrackersScreen()
         }
     }

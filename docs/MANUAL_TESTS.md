@@ -77,6 +77,13 @@ installed in `/Applications`, after Diagnostics passes.
 - [ ] Ready rules switched on stay on after a restart and report matches.
 - [ ] Hovering each toolbar button shows what it does.
 
+## Local services
+
+- [ ] A local model server shows under Listening with its clients; Ask for Models lists its models.
+- [ ] Sockets: TCP and UDP filters, Hide listening and Hide loopback narrow the table.
+- [ ] MCP Servers lists the configured servers, none of them showing a key.
+- [ ] Leaving the screen stops the periodic `lsof` runs.
+
 ## Connection log
 
 - [ ] Window > Connection Log lists new connections while open; with Live off the list stays still.

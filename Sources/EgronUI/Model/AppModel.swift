@@ -229,6 +229,14 @@ public final class AppModel {
     @ObservationIgnored var volumeDeviationAlerted: Set<String> = []
     /// False-positive marks: a (kind, entity) pair marked
     /// `suppressAfter` times stops surfacing until unmarked in Settings.
+    /// Filled while the Local Services screen is open.
+    var localServices: [LocalService] = []
+    var localSockets: [LocalSocket] = []
+    var mcpServers: [MCPServer] = []
+    var runningMCP: Set<String> = []
+    /// Programs and addresses seen connected to a listening service since launch, by service id.
+    var seenClients: [String: [String: Date]] = [:]
+    var modelAnswers: [String: LocalModelProbe.Answer] = [:]
     var alertFeedback = AlertFeedbackLedger()
     var detectionPolicies: [String: DetectionPolicy] = [:]
     @ObservationIgnored var handledReactions: [String: Date] = [:]
