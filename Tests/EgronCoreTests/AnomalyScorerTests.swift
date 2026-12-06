@@ -141,6 +141,29 @@ struct AnomalyScorerTests {
         #expect(ledger.cell(.minute, start: start, appID: "nope") == TrafficLedger.Cell())
     }
 
+    @Test("Geography alone does not make an ordinary flow an ML anomaly; a deviant one still is")
+    func geoFloorKeepsOrdinaryFlowsQuiet() {
+        func flow(_ host: String, ip: String, sent: UInt64, count: Int, country: String,
+                  first: TimeInterval = -3_600, last: TimeInterval = -60) -> Connection {
+            var c = makeFlow(app: host, host: host, ip: ip, sent: sent, received: 100, count: count,
+                             first: t.addingTimeInterval(first), last: t.addingTimeInterval(last))
+            c.endpoint.geo = GeoLocation(country: country, countryCode: country, latitude: 1, longitude: 1)
+            return c
+        }
+        var flows: [Connection] = []
+        for i in 0..<45 {
+            flows.append(flow("normal\(i).example", ip: "203.0.113.\(i + 1)", sent: UInt64(900 + i * 10),
+                              count: 1 + i % 3, country: "US"))
+        }
+        let ordinary = flow("ordinary.example", ip: "198.51.100.9", sent: 970, count: 2, country: "RU")
+        let alerts = SecurityAlertEngine.evaluate(connections: flows + [ordinary], now: t)
+        #expect(!alerts.contains { $0.kind == .mlAnomaly && $0.entity == "ordinary.example" })
+        let deviant = flow("deviant.example", ip: "198.51.100.10", sent: 500_000_000, count: 500, country: "RU",
+                           first: -120, last: 0)
+        let flagged = SecurityAlertEngine.evaluate(connections: flows + [deviant], now: t)
+        #expect(flagged.contains { $0.kind == .mlAnomaly && $0.entity == "deviant.example" })
+    }
+
     @Test("A burst the app makes every few minutes becomes its normal")
     func periodicBurstBecomesNormal() {
         var b = TrafficBaseline()

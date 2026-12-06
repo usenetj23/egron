@@ -130,6 +130,10 @@ extension AppModel {
                let ledger = try? JSONDecoder().decode(AlertFeedbackLedger.self, from: Data(raw.utf8)) {
                 alertFeedback = ledger
             }
+            if let raw = try await store.setting(StoreKey.offenseLedger),
+               let ledger = try? JSONDecoder().decode(OffenseLedger.self, from: Data(raw.utf8)) {
+                offenseLedger = ledger
+            }
             if let raw = try await store.setting(StoreKey.customAlertRules) {
                 let (rules, _) = CustomAlertRuleJSON.importRules(raw)
                 customRules = CustomAlertRuleSet(rules)
@@ -514,6 +518,10 @@ extension AppModel {
         // False-positive marks expire, so an old mark can never suppress today's finding.
         if alertFeedback.prune(before: now.addingTimeInterval(-AlertFeedbackLedger.markLifetime)) > 0 {
             persistAlertFeedback()
+        }
+        // Offense history expires with the escalation lookback.
+        if offenseLedger.prune(before: now.addingTimeInterval(-offenseLedger.policy.lookback)) > 0 {
+            persistOffenseLedger()
         }
         refreshSecurityIntelligence(now: now)
         refreshLANDevices(now: now)

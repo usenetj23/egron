@@ -48,6 +48,7 @@ public enum StoreKey {
     /// Per-app EWMA volume baselines plus the last folded minute bucket, as JSON (`VolumeBaselineState`).
     public static let volumeBaselines = "volumeBaselines"
     public static let alertFeedback = "alertFeedback"
+    public static let offenseLedger = "offenseLedger"
 }
 
 /// SQLite persistence (WAL) under `~/Library/Application Support/Egron/`. All SQL is constant text with bound

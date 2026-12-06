@@ -198,6 +198,8 @@ public final class AppModel {
     var alertFeedback = AlertFeedbackLedger()
     /// Alert-fatigue snapshot for the current feed, recomputed with it.
     @ObservationIgnored var alertFatigue = AlertFatigue()
+    /// Offense history for auto-block escalation tiers. Persisted as JSON.
+    @ObservationIgnored var offenseLedger = OffenseLedger()
     /// User-defined alert rules (Wiretap's customrules + Sigma imports). First match wins.
     public var customRules = CustomAlertRuleSet()
     /// Neighbouring devices from the system ARP/NDP tables (Wiretap's LAN map), refreshed by housekeeping.

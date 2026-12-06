@@ -6,6 +6,10 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **Escalating automatic blocks.** A pattern that keeps coming back from the same app or host is blocked for
+  longer each time. Offenses that involve a critical pattern or a watchlist country never decay below the first
+  tier, and the anomaly detector uses a lower threshold for flows to watchlist countries. Offense history stays on
+  this Mac for 7 days.
 - **False positives.** An alert can be marked as a false positive. After three marks the same detector stops
   alerting about that host or app, marks expire after 30 days, and Settings shows which detectors are the loudest.
 - **Volume deviation.** Egron learns each app's own per-minute data volume and reports a minute far above it,

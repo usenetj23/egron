@@ -481,15 +481,34 @@ public struct AutoBlockRule: Sendable, Codable, Hashable, Identifiable {
     public var patternKind: ThreatPatternKind
     public var createdAt: Date
     public var expiresAt: Date
+    /// Escalation tier this block was generated for (1 = first offense).
+    /// Additive with a default so decoded pre-escalation rules keep working.
+    public var tier: Int = 1
+
+    private enum CodingKeys: String, CodingKey {
+        case id, entity, reason, patternKind, createdAt, expiresAt, tier
+    }
 
     public init(id: UUID = UUID(), entity: String, reason: String,
-                patternKind: ThreatPatternKind, createdAt: Date, expiresAt: Date) {
+                patternKind: ThreatPatternKind, createdAt: Date, expiresAt: Date, tier: Int = 1) {
         self.id = id
         self.entity = entity
         self.reason = reason
         self.patternKind = patternKind
         self.createdAt = createdAt
         self.expiresAt = expiresAt
+        self.tier = tier
+    }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        entity = try c.decode(String.self, forKey: .entity)
+        reason = try c.decode(String.self, forKey: .reason)
+        patternKind = try c.decode(ThreatPatternKind.self, forKey: .patternKind)
+        createdAt = try c.decode(Date.self, forKey: .createdAt)
+        expiresAt = try c.decode(Date.self, forKey: .expiresAt)
+        tier = try c.decodeIfPresent(Int.self, forKey: .tier) ?? 1
     }
 
     /// A rule is expired at exactly `expiresAt` — sliding-window dedupe and

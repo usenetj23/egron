@@ -38,12 +38,26 @@ extension AppModel {
         patternCursors = patternCursors.filter { flows[$0.key] != nil }
         // Oldest first: the detectors slide their windows forward in time.
         let window = connections.filter { $0.lastSeen >= now.addingTimeInterval(-86_400) }.reversed()
+        var newlyConfirmed: [ThreatPattern] = []
         for connection in window where AttackPatternGuard.shouldFeed(connection) {
             let (feed, cursor) = PatternFeedCursor.delta(for: connection, previous: patternCursors[connection.id],
                                                          window: patternEngine.window)
             patternCursors[connection.id] = cursor
-            if let feed { _ = patternEngine.observe(feed) }
+            if let feed { newlyConfirmed += patternEngine.observe(feed) }
         }
+
+        // Offense history: each freshly confirmed pattern earns one
+        // offense. Critical patterns and watchlist-geo targets are floor
+        // protected — their tier never steps down while the offense ages.
+        for pattern in newlyConfirmed {
+            let critical = pattern.kind == .bruteForce || pattern.kind == .exfiltrationBurst
+            let geoFloor = window.contains {
+                $0.endpoint.ip == pattern.entity
+                    && SecurityAlertEngine.watchlistCountries.contains($0.endpoint.geo?.countryCode ?? "")
+            }
+            offenseLedger.record(pattern, floorProtected: critical || geoFloor, at: pattern.lastSeen)
+        }
+        if !newlyConfirmed.isEmpty { persistOffenseLedger() }
 
         // Confirmed patterns surface as alerts while they stay fresh; `occurredAt` keeps
         // the evidence timestamp so clearing the feed works like for every other detector.
@@ -66,10 +80,21 @@ extension AppModel {
         let blockCutoff = now.addingTimeInterval(-policy.ttlSeconds)
         let fresh = Set(patternEngine.confirmedPatterns.filter { $0.lastSeen >= blockCutoff }.map(\.id))
         // A pair the user marked as normal often enough is suppressed everywhere, blocks included.
-        installAutoBlocks(for: patternEngine.autoBlockCandidates(now: now).filter {
+        // Escalation: repeat offenses earn longer blocks between two floors: the TTL never
+        // drops below the base policy TTL, and offenses age down one tier after half the
+        // lookback (floor-protected ones never do).
+        var candidates = patternEngine.autoBlockCandidates(now: now).filter {
             fresh.contains("\($0.patternKind.rawValue)|\($0.entity)")
                 && !alertFeedback.isSuppressed(kind: Self.alertKind(for: $0.patternKind), entity: $0.entity)
-        })
+        }
+        for i in candidates.indices {
+            let tier = max(1, offenseLedger.tier(kind: candidates[i].patternKind.rawValue,
+                                                 entity: candidates[i].entity, at: now))
+            candidates[i].tier = tier
+            candidates[i].expiresAt = now.addingTimeInterval(
+                offenseLedger.ttl(baseTtl: policy.ttlSeconds, tier: tier))
+        }
+        installAutoBlocks(for: candidates)
         return alerts
     }
 
@@ -100,13 +125,22 @@ extension AppModel {
             // Entities are addresses, which a host matcher never compares against; the
             // patterns are seen on flows in either direction, so the block covers both.
             let server: ServerMatcher = CIDR(candidate.entity).map { .cidr($0) } ?? .host(candidate.entity)
+            let notes = candidate.tier > 1
+                ? "\(candidate.reason): offense #\(candidate.tier), escalated block"
+                : candidate.reason
             let rule = Rule(name: name,
-                            notes: candidate.reason,
+                            notes: notes,
                             action: .deny,
                             condition: RuleCondition(server: server, direction: .both),
                             lifetime: .until(candidate.expiresAt),
                             groupID: group.id)
             addRule(rule)
+        }
+    }
+
+    func persistOffenseLedger() {
+        if let json = try? JSONEncoder().encode(offenseLedger) {
+            persist(.setting(StoreKey.offenseLedger, String(decoding: json, as: UTF8.self)))
         }
     }
 }

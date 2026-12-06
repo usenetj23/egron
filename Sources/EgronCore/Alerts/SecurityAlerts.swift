@@ -449,9 +449,11 @@ public enum SecurityAlertEngine {
         // raises one alert; the message names whichever evidence fired.
         var vectors: [[Double]] = []
         var vectorHosts: [String] = []
+        var vectorGeoFloors: [Bool] = []
         for c in connections where remote(c) {
             vectors.append(FlowFeatures.extract(from: c).vector)
             vectorHosts.append(c.endpoint.displayHost)
+            vectorGeoFloors.append(watchlistCountries.contains(c.endpoint.geo?.countryCode ?? ""))
         }
         if vectors.count >= mlMinFlows {
             var forest = IsolationForest(nTrees: 64, subsample: 256, seed: 0x5EED)
@@ -462,7 +464,11 @@ public enum SecurityAlertEngine {
             for (i, v) in vectors.enumerated() {
                 let s = forest.score(v)
                 let z = population.worstDeviation(of: v)
-                guard s >= mlScoreThreshold || z != nil else { continue }
+                // Policy floor: watchlist-geo flows get a lower
+                // anomaly gate — the model must never bury geo-risky weirdness
+                // under the noise floor.
+                let gate = vectorGeoFloors[i] ? mlGeoScoreThreshold : mlScoreThreshold
+                guard s >= gate || z != nil else { continue }
                 var e = flagged[vectorHosts[i]] ?? Evidence()
                 if s > (e.forest ?? 0) { e.forest = s }
                 if let z, e.z == nil || abs(z.score) > abs(e.z!.score) { e.z = z }
@@ -482,4 +488,7 @@ public enum SecurityAlertEngine {
     }
 
     static let mlMinFlows = 40, mlScoreThreshold = 0.62
+    /// The lowered gate for watchlist-geo flows. It stays above the ~0.5 an ordinary
+    /// inlier scores in an isolation forest, so geography alone never makes a flow an anomaly.
+    static let mlGeoScoreThreshold = 0.57
 }
