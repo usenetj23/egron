@@ -186,6 +186,23 @@ private struct MonitorRowMenu: View {
     let vm: MonitorViewModel
     let row: MonitorRow
 
+    /// Adds a filter for a value of this row: "is" and "is not" for each column the row has.
+    private func filterMenu(for c: Connection) -> some View {
+        Menu("Add Filter", systemImage: "line.3.horizontal.decrease.circle") {
+            ForEach([MonitorCondition.Operator.equals, .notEquals]) { op in
+                Section(op == .equals ? "Show only" : "Hide") {
+                    ForEach(MonitorCondition.Field.allCases) { field in
+                        if let item = MonitorCondition.value(of: field, in: c) {
+                            Button("\(field.title) \(op.title) \(item.display)") { model.addMonitorCondition(field, op, value: item.value) }
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button("Other…") { model.monitorConditionEditor = MonitorCondition() }
+        }
+    }
+
     var body: some View {
         if let c = row.connection {
             Button("Allow", systemImage: "checkmark.circle") { decide(.allow, c) }
@@ -204,11 +221,7 @@ private struct MonitorRowMenu: View {
             }
             Button("Create Rule…", systemImage: "plus.rectangle.on.rectangle") { model.presentNewRuleEditor(for: c) }
             Button("Show Related", systemImage: "magnifyingglass") { model.showInMonitor(c) }
-            if model.settings.showLocations, let geo = c.endpoint.geo, !geo.isLocal, geo.countryCode != "??" {
-                Button("Show Only \(CountryFlagText.emoji(geo.countryCode)) \(geo.country)", systemImage: "globe") {
-                    model.monitorFilter.countries = [geo.countryCode]
-                }
-            }
+            filterMenu(for: c)
             Divider()
             Button("Copy Address", systemImage: "doc.on.doc") { copy(c.endpoint.ip) }
             if let host = c.endpoint.host { Button("Copy Host Name") { copy(host) } }
@@ -234,7 +247,25 @@ private struct MonitorRowMenu: View {
             if row.countryCode != "??" {
                 Button("Show Related", systemImage: "magnifyingglass") { model.searchText = row.title }
             }
+            groupFilterMenu
             Button("Copy Name") { copy(row.title) }
+        }
+    }
+
+    /// Show only or hide the application, domain or country this group stands for.
+    @ViewBuilder private var groupFilterMenu: some View {
+        let target: (field: MonitorCondition.Field, show: MonitorCondition.Operator, hide: MonitorCondition.Operator, value: String)? = {
+            switch row.grouping {
+            case .apps: row.app.map { (.application, .equals, .notEquals, $0.name) }
+            case .domains: (.host, .endsWith, .notContains, row.title)
+            case .countries: row.countryCode.flatMap { $0 == "??" ? nil : (.country, .equals, .notEquals, $0) }
+            }
+        }()
+        if let target {
+            Menu("Add Filter", systemImage: "line.3.horizontal.decrease.circle") {
+                Button("Show only \(row.title)") { model.addMonitorCondition(target.field, target.show, value: target.value) }
+                Button("Hide \(row.title)") { model.addMonitorCondition(target.field, target.hide, value: target.value) }
+            }
         }
     }
 

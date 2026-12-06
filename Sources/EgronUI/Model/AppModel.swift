@@ -189,6 +189,8 @@ public final class AppModel {
     public var selectedCityID: String?
     public var monitorRange: TrafficRange = .h1
     public var monitorFilter = MonitorFilter()
+    /// The condition being built or changed in the monitor's filter sheet.
+    public var monitorConditionEditor: MonitorCondition?
     public var monitorGrouping: ConnectionGrouping = .apps
     /// When set, the monitor shows only connections from this application (set from the rules list via the
     /// binoculars on an application section). Cleared by any navigation and by "Show All Apps" in the monitor.

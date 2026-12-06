@@ -88,7 +88,7 @@ import EgronCore
     @Test func aCountryFilterKeepsOnlyThoseCountries() {
         var filter = MonitorFilter()
         #expect(!filter.isActive)
-        filter.countries = ["US"]
+        filter.conditions = [MonitorCondition(field: .country, text: "US")]
         #expect(filter.isActive)
         let us = T.flow(T.slack, host: "a.example", ip: "203.0.113.1")
         let pl = T.flow(T.slack, host: "b.example", ip: "203.0.113.2", cc: "PL", country: "Poland")
@@ -103,7 +103,7 @@ import EgronCore
         var filter = MonitorFilter()
         filter.conditions = [MonitorCondition(field: .port, text: "https, http")]
         #expect(filter.accepts(web) && filter.accepts(plain) && !filter.accepts(ssh))
-        filter.conditions.append(MonitorCondition(field: .country, isNegated: true, text: "PL"))
+        filter.conditions.append(MonitorCondition(field: .country, op: .notEquals, text: "PL"))
         #expect(filter.accepts(web) && !filter.accepts(plain), "port is https or http, country is not PL")
         filter.conditions.append(MonitorCondition(field: .application, text: "slack"))
         #expect(filter.accepts(web) && !filter.accepts(ssh))
@@ -121,7 +121,41 @@ import EgronCore
         #expect(MonitorCondition(field: .port, text: "8000-8100").accepts(c))
         #expect(MonitorCondition(field: .port, text: "8080").accepts(c))
         #expect(!MonitorCondition(field: .port, text: "https").accepts(c))
-        #expect(MonitorCondition(field: .port, isNegated: true, text: "https").accepts(c))
+        #expect(MonitorCondition(field: .port, op: .notEquals, text: "https").accepts(c))
+    }
+
+    @Test func textColumnsCompareWholeOrPartOfAValue() {
+        let c = T.flow(T.slack, host: "api.github.com", ip: "203.0.113.1")
+        #expect(MonitorCondition(field: .host, op: .equals, text: "api.github.com").accepts(c))
+        #expect(!MonitorCondition(field: .host, op: .equals, text: "github.com").accepts(c))
+        #expect(MonitorCondition(field: .host, op: .endsWith, text: "github.com").accepts(c))
+        #expect(MonitorCondition(field: .host, op: .startsWith, text: "api.").accepts(c))
+        #expect(MonitorCondition(field: .host, op: .contains, text: "hub").accepts(c))
+        #expect(!MonitorCondition(field: .host, op: .notContains, text: "hub").accepts(c))
+        #expect(MonitorCondition(field: .port, op: .equals, text: "443").accepts(c))
+        #expect(MonitorCondition.Field.port.operators == [.equals, .notEquals])
+    }
+
+    @Test func aRightClickAddsAnAlternativeToTheSameCondition() async throws {
+        let m = AppModel(store: try Store(location: .memory))
+        m.addMonitorCondition(.application, value: "Zen")
+        m.addMonitorCondition(.application, value: "Slack")
+        m.addMonitorCondition(.application, value: "zen")
+        m.addMonitorCondition(.application, .notEquals, value: "curl")
+        #expect(m.monitorFilter.conditions.count == 2)
+        #expect(m.monitorFilter.conditions[0].values == ["Zen", "Slack"])
+    }
+
+    @Test func choicesComeFromTheConnectionsSeen() async throws {
+        let m = AppModel(store: try Store(location: .memory))
+        m.flows = [:]
+        for c in [T.flow(T.slack, host: "a.example.com", ip: "203.0.113.1"), T.flow(T.browser, host: "b.example.com", ip: "203.0.113.2", cc: "PL", country: "Poland")] {
+            m.flows[c.id] = c
+        }
+        m.rebuildConnections()
+        #expect(m.monitorChoices(for: .application).map(\.value).sorted() == ["Browser", "Slack"])
+        #expect(m.monitorChoices(for: .country).map(\.value).sorted() == ["PL", "US"])
+        #expect(m.monitorChoices(for: .host).map(\.value) == ["example.com"])
     }
 }
 

@@ -8,6 +8,7 @@ struct NetworkMonitorScreen: View {
 
     var body: some View {
         @Bindable var vm = vm
+        @Bindable var model = model
         VStack(spacing: 0) {
             MonitorTrafficStrip()
                 .padding([.horizontal, .top], Theme.Spacing.screen)
@@ -21,11 +22,7 @@ struct NetworkMonitorScreen: View {
                     model.monitorFocusSeparator = nil
                 }
             }
-            if model.monitorFilter.isActive {
-                MonitorFocusBanner(text: "Filters are on: \(FilterSummary.text(model.monitorFilter)).", reset: "Reset Filters") {
-                    model.monitorFilter = MonitorFilter()
-                }
-            }
+            if model.monitorFilter.isActive || !model.monitorFilter.conditions.isEmpty { MonitorFilterBar() }
             MonitorTable(vm: vm, showInspector: $showInspector)
         }
         .navigationTitle(Route.networkMonitor.title)
@@ -69,6 +66,7 @@ struct NetworkMonitorScreen: View {
         } message: { request in
             Text(DecisionText.message(request, model: model))
         }
+        .sheet(item: $model.monitorConditionEditor) { MonitorConditionSheet(condition: $0).environment(model) }
         .onChange(of: showInspector) { _, shown in
             if !shown { vm.pointer(false, over: .inspector) }
         }
@@ -99,18 +97,6 @@ private struct MonitorGroupingPicker: View {
 
 private struct MonitorFiltersMenu: View {
     @Environment(AppModel.self) private var model
-    @State private var showAdvanced = false
-
-    /// Countries seen in the shown range, with a flag character in front of the name.
-    private var countryChoices: [(code: String, title: String)] {
-        var names: [String: String] = [:]
-        for c in model.connectionsSince(Date().addingTimeInterval(-model.monitorRange.duration)) {
-            guard let geo = c.endpoint.geo, !geo.isLocal, geo.countryCode != "??" else { continue }
-            names[geo.countryCode] = geo.country
-        }
-        for code in model.monitorFilter.countries where names[code] == nil { names[code] = code }
-        return names.map { ($0.key, "\(CountryFlagText.emoji($0.key)) \($0.value)") }.sorted { $0.1 < $1.1 }
-    }
 
     var body: some View {
         @Bindable var model = model
@@ -137,19 +123,7 @@ private struct MonitorFiltersMenu: View {
                         set: { if $0 { model.monitorFilter.transports.insert(proto) } else { model.monitorFilter.transports.remove(proto) } }))
                 }
             }
-            if model.settings.showLocations, !countryChoices.isEmpty {
-                Menu("Country") {
-                    ForEach(countryChoices, id: \.code) { choice in
-                        Toggle(choice.title, isOn: Binding(
-                            get: { model.monitorFilter.countries.contains(choice.code) },
-                            set: { if $0 { model.monitorFilter.countries.insert(choice.code) } else { model.monitorFilter.countries.remove(choice.code) } }))
-                    }
-                }
-            }
-            Button("Advanced Filters…", systemImage: "slider.horizontal.3") {
-                if model.monitorFilter.conditions.isEmpty { model.monitorFilter.conditions = [MonitorCondition()] }
-                showAdvanced = true
-            }
+            Button("Add Filter…", systemImage: "plus.circle") { model.monitorConditionEditor = MonitorCondition() }
             Divider()
             Button("Reset Filters") { model.monitorFilter = MonitorFilter() }.disabled(!model.monitorFilter.isActive)
         } label: {
@@ -157,7 +131,6 @@ private struct MonitorFiltersMenu: View {
         }
         .help("Filter connections")
         .accessibilityLabel(model.monitorFilter.isActive ? "Filters, active" : "Filters")
-        .popover(isPresented: $showAdvanced, arrowEdge: .bottom) { MonitorConditionsEditor().environment(model) }
     }
 }
 
@@ -223,44 +196,51 @@ enum FilterSummary {
         if f.direction != .all { parts.append(f.direction.title) }
         if !f.transports.isEmpty { parts.append(f.transports.map(\.title).sorted().joined(separator: ", ")) }
         for condition in f.conditions where !condition.isEmpty { parts.append(condition.summary) }
-        if !f.countries.isEmpty { parts.append(f.countries.sorted().map { "\(CountryFlagText.emoji($0)) \($0)" }.joined(separator: " ")) }
         return parts.joined(separator: ", ")
     }
 }
 
-/// Builds conditions such as "Application is Zen", "Port is https or http", "Country is not PL".
-private struct MonitorConditionsEditor: View {
+/// The filters in force as chips, each changed with the pencil or removed with the cross, and the way to add one.
+private struct MonitorFilterBar: View {
     @Environment(AppModel.self) private var model
 
+    private var fixedFilters: String {
+        var plain = model.monitorFilter
+        plain.conditions = []
+        return plain == MonitorFilter() ? "" : FilterSummary.text(plain)
+    }
+
     var body: some View {
-        @Bindable var model = model
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            Text("Show connections where").font(.headline)
-            ForEach($model.monitorFilter.conditions) { $condition in
-                HStack(spacing: Theme.Spacing.s) {
-                    Picker("Field", selection: $condition.field) {
-                        ForEach(MonitorCondition.Field.allCases) { Text($0.title).tag($0) }
+        HStack(spacing: Theme.Spacing.s) {
+            Image(systemName: "line.3.horizontal.decrease.circle").foregroundStyle(Theme.accent).accessibilityHidden(true)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: Theme.Spacing.xs) {
+                    if !fixedFilters.isEmpty { chip(fixedFilters, edit: nil, remove: nil) }
+                    ForEach(model.monitorFilter.conditions.filter { !$0.isEmpty }) { condition in
+                        chip(condition.summary, edit: { model.monitorConditionEditor = condition },
+                             remove: { model.monitorFilter.conditions.removeAll { $0.id == condition.id } })
                     }
-                    .labelsHidden().frame(width: 120)
-                    Picker("Operator", selection: $condition.isNegated) {
-                        Text("is").tag(false)
-                        Text("is not").tag(true)
-                    }
-                    .labelsHidden().frame(width: 80)
-                    TextField("Value", text: $condition.text, prompt: Text(condition.field.example))
-                        .textFieldStyle(.roundedBorder).frame(width: 220)
-                    Button { model.monitorFilter.conditions.removeAll { $0.id == condition.id } } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.borderless).help("Remove this condition")
                 }
             }
-            HStack {
-                Button("Add Condition", systemImage: "plus") { model.monitorFilter.conditions.append(MonitorCondition()) }
-                Spacer()
-                Button("Clear") { model.monitorFilter.conditions = [] }
-                    .disabled(model.monitorFilter.conditions.isEmpty)
+            Button("Add Filter", systemImage: "plus") { model.monitorConditionEditor = MonitorCondition() }
+            Button("Reset Filters") { model.monitorFilter = MonitorFilter() }
+        }
+        .padding(.horizontal, Theme.Spacing.screen).padding(.vertical, Theme.Spacing.xs)
+        .background(.bar)
+    }
+
+    private func chip(_ text: String, edit: (() -> Void)?, remove: (() -> Void)?) -> some View {
+        HStack(spacing: 4) {
+            Text(text).font(.callout).lineLimit(1)
+            if let edit {
+                Button(action: edit) { Image(systemName: "pencil") }.buttonStyle(.plain).help("Change this filter")
+            }
+            if let remove {
+                Button(action: remove) { Image(systemName: "xmark.circle.fill") }.buttonStyle(.plain).foregroundStyle(.secondary)
+                    .help("Remove this filter")
             }
         }
-        .padding(Theme.Spacing.m)
-        .frame(width: 480)
+        .padding(.horizontal, 8).padding(.vertical, 3)
+        .background(.quaternary, in: Capsule())
     }
 }
