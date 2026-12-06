@@ -111,6 +111,9 @@ public struct RuleEngine: Sendable {
 
     public let configuration: Configuration
     private let activeGroupIDs: Set<UUID>
+    private let ruleIndex: RuleIndex
+    /// Enabled rules in an active group that identify their program by a path pinned to its code.
+    private let pinnedPathRules: [Rule]
     private let blocklistIndex: BlocklistIndex
     /// The list versions `blocklistIndex` was built from, in order, so a later engine can reuse it.
     private let indexedLists: [BlocklistVersion]
@@ -135,9 +138,16 @@ public struct RuleEngine: Sendable {
         self.configuration = configuration
         self.countryLookup = countryLookup
         let profile = configuration.profile
-        self.activeGroupIDs = Set(configuration.groups.filter { g in
+        let activeGroupIDs = Set(configuration.groups.filter { g in
             g.isEnabled && (profile == nil || profile!.enabledGroupIDs.contains(g.id))
         }.map(\.id))
+        self.activeGroupIDs = activeGroupIDs
+        self.ruleIndex = RuleIndex(rules: configuration.rules, activeGroupIDs: activeGroupIDs)
+        self.pinnedPathRules = configuration.rules.filter { rule in
+            guard rule.isEnabled, rule.action != .pass, activeGroupIDs.contains(rule.groupID),
+                  case .app(let ref) = rule.condition.app else { return false }
+            return ref.identifyBy == .path && ref.pinnedHash != nil
+        }
         let positions = configuration.order.map { order in
             Dictionary(order.enumerated().map { ($0.element, $0.offset) }, uniquingKeysWith: { first, _ in first })
         }
@@ -313,9 +323,9 @@ public struct RuleEngine: Sendable {
 
     /// An applicable rule identifies the app by a path pinned to other code, and would match otherwise.
     private func hasChangedProgramRule(_ request: ConnectionRequest, now: Date) -> Bool {
-        configuration.rules.contains { rule in
-            guard case .app(var ref) = rule.condition.app, ref.isChangedProgram(request.app), rule.isEnabled, rule.action != .pass,
-                  activeGroupIDs.contains(rule.groupID), !rule.lifetime.isExpired(at: now) else { return false }
+        pinnedPathRules.contains { rule in
+            guard case .app(var ref) = rule.condition.app, ref.isChangedProgram(request.app),
+                  !rule.lifetime.isExpired(at: now) else { return false }
             ref.pinnedHash = nil
             var condition = rule.condition
             condition.app = .app(ref)
@@ -334,9 +344,8 @@ public struct RuleEngine: Sendable {
 
     /// Rules that pass the enabled / group / profile / expiry filters and whose conditions match.
     public func applicableRules(for request: ConnectionRequest, now: Date) -> [Rule] {
-        configuration.rules.filter { rule in
-            rule.isEnabled && activeGroupIDs.contains(rule.groupID) && !rule.lifetime.isExpired(at: now)
-                && matches(rule.condition, request, action: rule.action)
+        ruleIndex.candidates(for: request).filter { rule in
+            !rule.lifetime.isExpired(at: now) && matches(rule.condition, request, action: rule.action)
         }
     }
 
