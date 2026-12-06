@@ -20,6 +20,17 @@ public final class AppModel {
     public var pendingAlerts: [PendingAlert] { alertQueue?.alerts ?? [] }
     public var alertIndex: Int { alertQueue?.currentIndex ?? 0 }
 
+    /// Packet captures, saved beside the database.
+    public var captures: CaptureCenter {
+        if let captureCenter { return captureCenter }
+        let base = store.url?.deletingLastPathComponent()
+            ?? FileManager.default.temporaryDirectory.appendingPathComponent("egron-\(UUID().uuidString)")
+        let center = CaptureCenter(directory: base.appendingPathComponent("Captures"))
+        captureCenter = center
+        return center
+    }
+    @ObservationIgnored private var captureCenter: CaptureCenter?
+
     // MARK: - Filter state
 
     public internal(set) var status: FilterStatus = .unavailable(reason: "Filter extension not installed")

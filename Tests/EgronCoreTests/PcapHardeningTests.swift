@@ -218,13 +218,13 @@ struct PcapHardeningTests {
 
     @Test("The live capture drops to the user before writing and never runs chmod")
     func liveCaptureCommand() throws {
-        let shell = try LiveCapture.shellCommand(path: "/Users/ana/Desk top/it's.pcap", ip: "203.0.113.9",
-                                                 port: 443, user: "ana")
+        let spec = CaptureSpec(hosts: .init(values: "203.0.113.9"), ports: .init(values: "443"))
+        let shell = try LiveCapture.shellCommand(spec: spec, path: "/Users/ana/Desk top/it's.pcap", user: "ana", stopFile: "/tmp/stop")
         #expect(shell.contains("-Z 'ana'"))
         #expect(!shell.contains("chmod"))
         #expect(shell.contains("-w '/Users/ana/Desk top/it'\\''s.pcap'"))
-        #expect(shell.contains("'host 203.0.113.9 and port 443'"))
-        #expect(shell.contains("sleep \(LiveCapture.durationSeconds)"))
+        #expect(shell.contains("'(host 203.0.113.9) and (port 443)'"))
+        #expect(shell.contains("[ $n -lt \(LiveCapture.durationSeconds) ]"))
         #expect(shell.hasSuffix("wait $pid"))
 
         let script = LiveCapture.appleScript(running: shell)
@@ -239,10 +239,11 @@ struct PcapHardeningTests {
             #expect(!LiveCapture.isValidUserName(bad), "\(bad)")
         }
         #expect(throws: LiveCapture.CommandError.invalidUserName) {
-            try LiveCapture.shellCommand(path: "/tmp/x.pcap", ip: "203.0.113.9", port: 1, user: "a'b")
+            try LiveCapture.shellCommand(spec: CaptureSpec(), path: "/tmp/x.pcap", user: "a'b", stopFile: "/tmp/stop")
         }
-        #expect(throws: LiveCapture.CommandError.invalidAddress) {
-            try LiveCapture.shellCommand(path: "/tmp/x.pcap", ip: "203.0.113.9' ; id", port: 1, user: "ana")
+        #expect(throws: CaptureSpec.Invalid.self) {
+            try LiveCapture.shellCommand(spec: CaptureSpec(hosts: .init(values: "203.0.113.9' ; id")), path: "/tmp/x.pcap",
+                                         user: "ana", stopFile: "/tmp/stop")
         }
     }
 

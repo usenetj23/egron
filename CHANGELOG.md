@@ -6,6 +6,9 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **Packet Captures window.** Start a capture with an interface, a time, packet and size limit and a filter by
+  protocol, host, port or MAC address, stop it without a second password, and keep every capture and flow export in
+  one list with its conversations, payload signals and readable text. Open it with Shift Command P.
 - **Tidy Up window.** Findings open in their own window: the rule next to the rule covering it, the app's details,
   its recorded connections, what your other rules suggest and, if a model is set up, its explanation.
 - **Diagnostics.** A Settings tab shows a test prompt and checks the filter extension, lockdown, tripwires, DNS

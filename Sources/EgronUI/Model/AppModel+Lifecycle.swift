@@ -69,6 +69,8 @@ extension AppModel {
     }
 
     public func stop() async {
+        // The root tcpdump would otherwise outlive the app until its time runs out.
+        captures.stop()
         tasks.forEach { $0.cancel() }
         tasks.removeAll()
         networkWatcher = nil

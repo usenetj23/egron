@@ -24,6 +24,10 @@ struct NetworkMonitorScreen: View {
             ToolbarItem(placement: .primaryAction) { MonitorFiltersMenu() }
             ToolbarItem(placement: .primaryAction) { MonitorModeMenu() }
             ToolbarItem(placement: .primaryAction) {
+                Button("Packet Captures", systemImage: "waveform.badge.magnifyingglass") { model.showCaptures() }
+                    .help("Packet Captures")
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button { showInspector.toggle() } label: { Label("Inspector", systemImage: "sidebar.trailing") }
                     .help(showInspector ? "Hide Inspector" : "Show Inspector")
                     .keyboardShortcut("i", modifiers: [.command, .option])

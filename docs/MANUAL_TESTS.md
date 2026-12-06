@@ -36,6 +36,11 @@ installed in `/Applications`, after Diagnostics passes.
 - [ ] Capture a connection that closes right away: after about a minute the dialog offering the file appears, and
       `pgrep tcpdump` prints nothing.
 - [ ] Starting a second capture while one runs is refused.
+- [ ] Window > Packet Captures: a new capture asks for the password once, shows progress and ends in the list with a
+      packet count.
+- [ ] Stop ends a running capture within a few seconds with no second password, and the file opens.
+- [ ] A capture on one interface with a port and a host filter records only that traffic.
+- [ ] Repeat opens the form with the same settings. Delete moves the file to the Trash.
 
 ## Tidy Up and sidebar
 

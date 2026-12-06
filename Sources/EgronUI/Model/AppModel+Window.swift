@@ -37,6 +37,14 @@ extension AppModel {
         if let openWindowByID { openWindowByID(id) } else { windowOpener?() }
     }
 
+    /// The scene id of the Packet Captures window.
+    public static let capturesWindowID = "captures"
+
+    func showCaptures(selecting id: UUID? = nil) {
+        if let id { captures.selection = [id] }
+        openWindow(id: Self.capturesWindowID)
+    }
+
     /// Opens the Settings scene through AppKit's responder chain instead of
     /// `@Environment(\.openSettings)` (same missing-key trap in menu-bar hosting).
     public func openSettingsWindow() {

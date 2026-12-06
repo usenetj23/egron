@@ -40,6 +40,7 @@ The firewall is free: monitoring, alerts, rules, blocking and tracker protection
 - **Network Monitor**: live connections grouped by app or server, with traffic, state and the matching rule.
 - **Alerts**: in Alert mode, connections no rule covers are held until you allow or deny them (once, for 15 minutes, an hour or a day, until the app quits, or permanently). The prompt shows who operates the network, the host name, a known tracker behind it, a suggestion learned on your Mac from your own rules, and, if you set up a model, its explanation.
 - **Rules**: match by app, app group, host, domain, IP range, port, protocol, direction and interface. Precedence is deterministic: the most specific rule wins. See [docs/RULES.md](docs/RULES.md).
+- **Packet Captures**: record packets with the system's `tcpdump` (macOS asks for an administrator password), filtered by interface, protocol, host and port, and read the conversations and payload signals in Egron. The files stay on your Mac.
 - **Tidy Up**: finds redundant rules, rules that never match, and rules for apps that are no longer installed.
 - **Known Trackers**: a built-in list of analytics, advertising and crash reporting servers, on from the first run.
 - **Trackers report**: which apps contacted trackers and which companies run them, with one switch per app to block them.
@@ -96,7 +97,7 @@ Based on each project's own website and documentation in December 2026, not on t
   - The address of each blocklist you subscribe to, once when you add it and then once a week. Egron never subscribes on its own.
 - "You" on the Map is the country set in Language & Region, found offline. You can pin your own spot instead (right-click the map), or choose Location Services in Settings: macOS then works out the Mac's position, which Egron rounds to about a kilometer, uses only for the Map and never stores.
   - The threat-intelligence provider you enable in Settings (AbuseIPDB, OTX, VirusTotal or your own OpenCTI). Off by default; when on, only the remote address is sent for a verdict.
-  - The model server you configure for AI explanations (loopback by default, for example oMLX or Ollama). Off by default; only the connection's description (app, signature, address, port, names and verdicts shown on it, or for a rule in Tidy Up its app, server, port, finding and up to five recorded destinations) is sent, and only when you click Explain.
+  - The model server you configure for AI explanations (loopback by default, for example oMLX or Ollama). Off by default; only the connection's description (app, signature, address, port, names and verdicts shown on it, or for a rule in Tidy Up its app, server, port, finding and up to five recorded destinations, or for a packet capture its digest: conversations, signals and readable text from the packets) is sent, and only when you click Explain.
   - Your DNS resolver, for the host name behind an address, only with Look up host names turned on or when you click Look Up on a prompt.
   - The webhook address you enter in Settings (Discord, Slack or Telegram). Off by default; only the text of new critical findings is posted.
   - Your DNS resolver, for `example.com`, when you run the checks in Settings > Diagnostics.

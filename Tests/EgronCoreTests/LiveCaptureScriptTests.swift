@@ -13,8 +13,9 @@ import Testing
         try "#!/bin/sh\n\(body)\n".write(to: tool, atomically: true, encoding: .utf8)
         try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
 
-        let shell = try LiveCapture.shellCommand(path: folder.appendingPathComponent("out.pcap").path, ip: "203.0.113.9",
-                                                 port: 443, user: "ana", seconds: 1, tool: LiveCapture.shellQuoted(tool.path))
+        let shell = try LiveCapture.shellCommand(spec: CaptureSpec(seconds: 1), path: folder.appendingPathComponent("out.pcap").path,
+                                                 user: "ana", stopFile: folder.appendingPathComponent("stop").path,
+                                                 tool: LiveCapture.shellQuoted(tool.path))
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/bin/sh")
         process.arguments = ["-c", shell]
@@ -43,5 +44,33 @@ import Testing
     @Test func reportsACaptureThatFailedToStart() throws {
         let result = try #require(try run("exit 3"))
         #expect(result.status == 3)
+    }
+
+    @Test func theStopFileEndsACaptureEarly() throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("capture-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let tool = folder.appendingPathComponent("tool")
+        try "#!/bin/sh\ntrap 'echo \"7 packets captured\" >&2; exit 0' TERM\ni=0; while [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done\n"
+            .write(to: tool, atomically: true, encoding: .utf8)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: tool.path)
+        let stop = folder.appendingPathComponent("stop")
+
+        let shell = try LiveCapture.shellCommand(spec: CaptureSpec(seconds: 60), path: folder.appendingPathComponent("o.pcap").path,
+                                                 user: "ana", stopFile: stop.path, tool: LiveCapture.shellQuoted(tool.path))
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: "/bin/sh")
+        process.arguments = ["-c", shell]
+        let output = Pipe()
+        process.standardOutput = output
+        let started = Date()
+        try process.run()
+        // Pressed once the capture is under way.
+        DispatchQueue.global().asyncAfter(deadline: .now() + 2) { try? Data().write(to: stop) }
+        process.waitUntilExit()
+        #expect(Date().timeIntervalSince(started) < 15)
+        #expect(process.terminationStatus == 0)
+        let text = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        #expect(text.contains("7 packets captured"), "tcpdump's counters come back to the app")
     }
 }

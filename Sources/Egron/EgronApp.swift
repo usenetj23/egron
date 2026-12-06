@@ -31,6 +31,12 @@ struct EgronApp: App {
         }
         .defaultSize(width: 1040, height: 760)
 
+        Window("Packet Captures", id: AppModel.capturesWindowID) {
+            CapturesView().environment(model)
+        }
+        .defaultSize(width: 1120, height: 760)
+        .keyboardShortcut("p", modifiers: [.command, .shift])
+
         MenuBarExtra(isInserted: Binding(get: { model.settings.showMenuBarIcon }, set: { v in if v != model.settings.showMenuBarIcon { model.updateSettings { $0.showMenuBarIcon = v } } })) {
             MenuBarContent().environment(model)
         } label: {
