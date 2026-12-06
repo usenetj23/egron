@@ -8,6 +8,7 @@ let package = Package(
         .library(name: "EgronCore", targets: ["EgronCore"]),
         .library(name: "EgronUI", targets: ["EgronUI"]),
         .executable(name: "Egron", targets: ["Egron"]),
+        .executable(name: "egronctl", targets: ["egronctl"]),
     ],
     targets: [
         // Pure model / engine / persistence / backend layer. No UI imports.
@@ -28,6 +29,8 @@ let package = Package(
             dependencies: ["EgronUI", "EgronCore"],
             swiftSettings: [.defaultIsolation(MainActor.self)]
         ),
+        // Command line access to the running app over its per-user socket.
+        .executableTarget(name: "egronctl", dependencies: ["EgronCore"]),
         .testTarget(
             name: "EgronCoreTests",
             dependencies: ["EgronCore"]

@@ -162,6 +162,7 @@ extension AppModel {
         }
         isLoaded = true
         auditRules()
+        syncControlServer()
     }
 
     /// `freshInstall` also turns on the built-in Apple Services group. It is false when loading failed, so a

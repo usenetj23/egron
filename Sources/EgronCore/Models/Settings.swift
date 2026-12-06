@@ -110,6 +110,8 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public var dnsSinkholeBlocklists: Bool = false
     /// The program findings' captures are handed to; empty hands them to nothing.
     public var detonationAnalyzerPath: String = ""
+    /// `egronctl` may talk to the running app.
+    public var commandLineEnabled: Bool = false
     public var syslogFormat: SyslogFormat = .rfc3164
     /// Mark rules the app auto-creates from an alert answer as unapproved, so they land in the review queue
     /// instead of silently joining the main list (LuLu's "Mark new rules as unapproved"). Rules the user makes
@@ -156,7 +158,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         case aiExplanationsEnabled, aiEndpointURL, aiModel, alertsClearedAt
         case notificationsEnabled, notifyOnPrompts, notifyOnThreats, notifyOnDevices
         case settingsEditingProtected, hasCompletedOnboarding
-        case dnsProtectionEnabled, dnsUpstreamURL, dnsBlockedSuffixes, dnsOverrides, dnsSinkholeAddress, syslogTarget, syslogFormat, dnsSinkholeBlocklists, detonationAnalyzerPath, markAutoRulesUnapproved,
+        case dnsProtectionEnabled, dnsUpstreamURL, dnsBlockedSuffixes, dnsOverrides, dnsSinkholeAddress, syslogTarget, syslogFormat, dnsSinkholeBlocklists, detonationAnalyzerPath, commandLineEnabled, markAutoRulesUnapproved,
              attackPatternAutoBlockEnabled, attackPatternAutoBlockTTLMinutes, autoLockdownOnCritical,
              webhookURL, webhookTelegramChatID
         case tripwireCanariesEnabled, tripwireCanaryLocation, honeyPortEnabled, spoofDetectionEnabled
@@ -212,6 +214,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         syslogTarget = try c.decodeIfPresent(String.self, forKey: .syslogTarget) ?? syslogTarget
         dnsSinkholeBlocklists = try c.decodeIfPresent(Bool.self, forKey: .dnsSinkholeBlocklists) ?? dnsSinkholeBlocklists
         detonationAnalyzerPath = try c.decodeIfPresent(String.self, forKey: .detonationAnalyzerPath) ?? detonationAnalyzerPath
+        commandLineEnabled = try c.decodeIfPresent(Bool.self, forKey: .commandLineEnabled) ?? commandLineEnabled
         syslogFormat = try c.decodeIfPresent(SyslogFormat.self, forKey: .syslogFormat) ?? syslogFormat
         markAutoRulesUnapproved = try c.decodeIfPresent(Bool.self, forKey: .markAutoRulesUnapproved) ?? markAutoRulesUnapproved
         attackPatternAutoBlockEnabled = try c.decodeIfPresent(Bool.self, forKey: .attackPatternAutoBlockEnabled) ?? attackPatternAutoBlockEnabled

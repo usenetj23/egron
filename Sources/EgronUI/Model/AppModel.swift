@@ -249,6 +249,9 @@ public final class AppModel {
     /// Captures made in this run, by finding.
     public var handoffs: [String: Handoff] = [:]
     @ObservationIgnored var sentSinkholeDomains: [String] = []
+    /// Where `egronctl` connects. Set once at launch; nil in previews and tests.
+    @ObservationIgnored public var controlSocketPath: String?
+    @ObservationIgnored var controlServer: ControlServer?
     /// Replaced in tests.
     @ObservationIgnored var sendSyslog: @Sendable (SyslogTarget, [String]) -> Void = { $0.send($1) }
     @ObservationIgnored var webhookLastDispatch: [String: Date] = [:]

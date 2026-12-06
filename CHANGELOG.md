@@ -6,6 +6,10 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **egronctl.** With command line access turned on, `egronctl` reads status, rules, findings and verifies the audit
+  log over a socket only your user can open; its one change is a deny rule that expires (`block ... --ttl`).
+- **Configuration profiles.** Export the policy as a `.mobileconfig` file and install one on another Mac.
+  Installing only ever tightens. Pushing profiles through MDM is not supported.
 - **DNS sinkhole for blocked domains.** DNS protection can also answer the domains of enabled blocklists and blanket
   deny rules, for every app; a name an allow rule mentions is left alone.
 - **Hand-off to an analyzer.** A finding's recorded flows (headers and timings, no payload) can be saved as a pcap

@@ -664,6 +664,7 @@ extension AppModel {
         // The resolver holds an immutable policy and upstream set, so any DNS setting
         // change means a restart (see AppModel+DNSResolver).
         if dnsChanged { refreshDNSResolver() }
+        syncControlServer()
         if alertsSwitchedOff, let queue = alertQueue {
             releaseUnasked(queue.alerts.flatMap { queue.resolve($0) })
         }

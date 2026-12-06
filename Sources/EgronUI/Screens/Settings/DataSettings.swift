@@ -25,6 +25,7 @@ struct DataSettings: View {
                 }
             }
             ForwardingSection()
+            ManagementSection()
             Section("Monitoring") {
                 Toggle("Look up host names for addresses", isOn: model.setting(\.resolveHostNames))
                 Toggle("Update subscribed blocklists automatically", isOn: model.setting(\.autoUpdateBlocklists))
@@ -172,5 +173,59 @@ private struct ForwardingSection: View {
         guard let draft = serverDraft else { return }
         serverDraft = nil
         model.updateSettings(by: .user) { $0.syslogTarget = draft.trimmingCharacters(in: .whitespaces) }
+    }
+}
+
+/// `egronctl` access and configuration profile files.
+private struct ManagementSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var report: String?
+
+    var body: some View {
+        Section("Command Line and Profiles") {
+            Toggle("Allow egronctl to read and block", isOn: model.setting(\.commandLineEnabled))
+            LabeledContent("Configuration profile") {
+                HStack(spacing: Theme.Spacing.s) {
+                    Button("Export…", action: exportProfile)
+                    Button("Install from File…", action: installProfile)
+                }
+            }
+        }
+        .alert("Configuration Profile", isPresented: Binding(get: { report != nil }, set: { if !$0 { report = nil } })) {
+            Button("OK") { report = nil }
+        } message: {
+            Text(report ?? "")
+        }
+    }
+
+    private func exportProfile() {
+        let panel = NSSavePanel()
+        panel.title = "Export Configuration Profile"
+        panel.nameFieldStringValue = "Egron Policy.mobileconfig"
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try model.managementPolicy.profile().write(to: url, options: .atomic)
+        } catch {
+            report = error.localizedDescription
+        }
+    }
+
+    private func installProfile() {
+        let panel = NSOpenPanel()
+        panel.title = "Install a Configuration Profile"
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            let read = try ManagementPolicy.read(Data(contentsOf: url))
+            Task {
+                let done = await model.applyPolicy(read.policy)
+                let skipped = read.ignored.isEmpty ? [] : ["Ignored: " + read.ignored.joined(separator: ", ")]
+                let lines = done + skipped
+                report = lines.isEmpty ? "Nothing to change" : lines.joined(separator: "\n")
+            }
+        } catch {
+            report = "This file is not an Egron configuration profile."
+        }
     }
 }
