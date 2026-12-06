@@ -28,6 +28,7 @@ struct DNSProtectionSection: View {
                 }))
             if model.settings.dnsProtectionEnabled {
                 LabeledContent("Status") { DNSProtectionStatusText() }
+                Toggle("Also answer blocklisted domains, for every app", isOn: model.setting(\.dnsSinkholeBlocklists))
                 TextField("Upstream resolver", text: upstreamBinding,
                           prompt: Text("1.1.1.1, dns.quad9.net:853 or https://cloudflare-dns.com/dns-query"))
                     .focused($focus, equals: .upstream)

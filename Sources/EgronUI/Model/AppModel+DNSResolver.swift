@@ -30,13 +30,14 @@ extension AppModel {
     }
 
     private var dnsProxySettings: DNSProxySettings {
-        DNSProxySettings(blockedSuffixes: settings.dnsBlockedSuffixes, overrides: settings.dnsOverrides,
+        DNSProxySettings(blockedSuffixes: settings.dnsBlockedSuffixes + sentSinkholeDomains, overrides: settings.dnsOverrides,
                          sinkholeAddress: settings.dnsSinkholeAddress, upstream: settings.dnsUpstreamURL)
     }
 
     /// Applies the DNS settings: to the filter extension, and to the loopback listener when the extension does not
     /// answer DNS (a build without it, or a Mac that did not allow it).
     public func refreshDNSResolver() {
+        sentSinkholeDomains = settings.dnsProtectionEnabled && settings.dnsSinkholeBlocklists ? sinkholeDomains() : []
         onDNSProxyChanged?(settings.dnsProtectionEnabled ? dnsProxySettings : nil)
         refreshListener()
     }

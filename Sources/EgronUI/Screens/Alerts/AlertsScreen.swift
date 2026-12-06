@@ -194,6 +194,11 @@ private struct SecurityAlertRow: View {
                         .controlSize(.small)
                         .tint(Theme.denied)
                 }
+                if alert.kind.entityIsHost {
+                    Button(model.settings.detonationAnalyzerPath.isEmpty ? "Capture" : "Analyze") { Task { await model.handOff(alert) } }
+                        .controlSize(.small)
+                        .disabled(model.handoffs[alert.id]?.isRunning == true)
+                }
                 Button("Show") { model.showSecurityAlertInMonitor(alert) }.controlSize(.small)
                 Menu {
                     Button("Ignore this host") { model.ignoreSecurityAlert(alert) }
@@ -227,6 +232,7 @@ private struct SecurityAlertRow: View {
             }
             suggestion
             explanation
+            handoff
         }
         .padding(.vertical, Theme.Spacing.s)
     }
@@ -265,6 +271,21 @@ private struct SecurityAlertRow: View {
                 }
             }
             .padding(.vertical, 2)
+        }
+    }
+
+    @ViewBuilder private var handoff: some View {
+        if let handoff = model.handoffs[alert.id] {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: Theme.Spacing.s) {
+                    Text(handoff.isRunning ? "Analyzing…" : handoff.report.map { "Analyzer exit code \($0.exitCode.map(String.init) ?? "none")" } ?? "Capture saved")
+                        .font(.caption.weight(.semibold))
+                    Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([handoff.capture]) }.controlSize(.small)
+                }
+                if let output = handoff.report?.output, !output.isEmpty {
+                    Text(output).font(.caption.monospaced()).textSelection(.enabled).lineLimit(8)
+                }
+            }
         }
     }
 

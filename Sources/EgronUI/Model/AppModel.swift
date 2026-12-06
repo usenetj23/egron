@@ -244,6 +244,11 @@ public final class AppModel {
     @ObservationIgnored var auditedRules: [UUID: String]?
     /// Findings already audited and forwarded, with when.
     @ObservationIgnored var recordedFindings: [String: Date] = [:]
+    /// Where captures for the analyzer go. Set once at launch; nil in previews and tests.
+    @ObservationIgnored public var detonationFolder: URL?
+    /// Captures made in this run, by finding.
+    public var handoffs: [String: Handoff] = [:]
+    @ObservationIgnored var sentSinkholeDomains: [String] = []
     /// Replaced in tests.
     @ObservationIgnored var sendSyslog: @Sendable (SyslogTarget, [String]) -> Void = { $0.send($1) }
     @ObservationIgnored var webhookLastDispatch: [String: Date] = [:]

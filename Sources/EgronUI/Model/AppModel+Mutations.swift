@@ -10,6 +10,7 @@ extension AppModel {
         scheduleVerdictReevaluation()
         watchUntilQuitApps()
         auditRules()
+        refreshSinkholeIfNeeded()
         guard let backend else { return }
         Task { await backend.apply(configuration: config) }
     }
@@ -651,6 +652,7 @@ extension AppModel {
             || updated.dnsBlockedSuffixes != settings.dnsBlockedSuffixes
             || updated.dnsOverrides != settings.dnsOverrides
             || updated.dnsSinkholeAddress != settings.dnsSinkholeAddress
+            || updated.dnsSinkholeBlocklists != settings.dnsSinkholeBlocklists
         let tripwiresChanged = updated.tripwireCanariesEnabled != settings.tripwireCanariesEnabled
             || updated.tripwireCanaryLocation != settings.tripwireCanaryLocation
             || updated.honeyPortEnabled != settings.honeyPortEnabled

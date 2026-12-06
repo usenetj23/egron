@@ -38,6 +38,7 @@ enum Composition {
         model.detailedWorldMapURL = mapFiles(scale: "50m").first
         model.attachGeoLibrary(geo)
         model.auditLog = AuditLog(url: Store.defaultURL().deletingLastPathComponent().appendingPathComponent("audit.jsonl"))
+        model.detonationFolder = Store.defaultURL().deletingLastPathComponent().appendingPathComponent("detonation", isDirectory: true)
         model.onDNSProxyChanged = { [weak model] settings in
             filterExtension.setDNSProxy(settings) { state in
                 Task { @MainActor in model?.setDNSProxyState(state) }

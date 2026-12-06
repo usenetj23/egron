@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import EgronCore
 
 /// Opt-in reputation checks and model explanations.
@@ -9,6 +10,7 @@ struct IntelligenceSettings: View {
         Form {
             threatIntelSection
             aiSection
+            analyzerSection
         }
         .formStyle(.grouped)
     }
@@ -27,6 +29,31 @@ struct IntelligenceSettings: View {
         } header: {
             Text("Threat Intelligence")
         }
+    }
+
+    /// The program the Capture button of a finding hands its flows to.
+    private var analyzerSection: some View {
+        Section("Analyzer") {
+            LabeledContent("Program for captures") {
+                HStack(spacing: Theme.Spacing.s) {
+                    Text(model.settings.detonationAnalyzerPath.isEmpty ? "None" : model.settings.detonationAnalyzerPath)
+                        .lineLimit(1).truncationMode(.middle).foregroundStyle(.secondary)
+                    Button("Choose…", action: chooseAnalyzer)
+                    if !model.settings.detonationAnalyzerPath.isEmpty {
+                        Button("Remove") { model.updateSettings(by: .user) { $0.detonationAnalyzerPath = "" } }
+                    }
+                }
+            }
+        }
+    }
+
+    private func chooseAnalyzer() {
+        let panel = NSOpenPanel()
+        panel.title = "Choose an Analyzer"
+        panel.canChooseDirectories = false
+        panel.allowsMultipleSelection = false
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        model.updateSettings(by: .user) { $0.detonationAnalyzerPath = url.path }
     }
 
     private var aiSection: some View {

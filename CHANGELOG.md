@@ -6,6 +6,10 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **DNS sinkhole for blocked domains.** DNS protection can also answer the domains of enabled blocklists and blanket
+  deny rules, for every app; a name an allow rule mentions is left alone.
+- **Hand-off to an analyzer.** A finding's recorded flows (headers and timings, no payload) can be saved as a pcap
+  and given to a program you choose, which runs without a shell for at most two minutes.
 - **Alert export and forwarding.** Findings export as CSV, JSON, STIX 2.1, ECS or YARA-L, and can be sent to a
   syslog server (RFC 3164 or CEF, unencrypted UDP).
 - **Audit log.** Rule changes, lockdown and findings are kept in a hash-chained log that Settings can verify. It
