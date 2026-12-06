@@ -60,6 +60,7 @@ private struct ConnectionInspector: View {
                 LabeledContent("Opened", value: "\(Formatting.count(c.connectionCount)) \(c.connectionCount == 1 ? "time" : "times")")
             }
             .tabularNumbers()
+            if model.settings.lookUpPorts { portIntelSection(c.servicePort) }
             TrafficSection(received: c.bytesReceived, sent: c.bytesSent)
             if model.aiConfigured || model.aiExplanation(for: c.id) != nil || model.aiBusy(for: c.id) {
                 aiCard(c)
@@ -105,6 +106,25 @@ private struct ConnectionInspector: View {
     /// What the segmented control shows for a recorded connection: its own verdict, never `pass`.
     static func decision(of c: Connection) -> RuleAction {
         switch c.verdict.action { case .deny: .deny; case .ask: .ask; default: .allow }
+    }
+
+    /// What the SANS Internet Storm Center says about the port, asked for with a click.
+    @ViewBuilder private func portIntelSection(_ port: UInt16) -> some View {
+        Section("Port at SANS ISC") {
+            if let intel = model.portIntel[port] {
+                if let name = intel.serviceName { LabeledContent("Service", value: name) }
+                LabeledContent("Probes on \(intel.date)", value: Formatting.count(intel.records))
+                LabeledContent("From sources", value: Formatting.count(intel.sources))
+                LabeledContent("Addresses probed", value: Formatting.count(intel.targets))
+            } else if model.portIntelBusy.contains(port) {
+                ProgressView().controlSize(.small)
+            } else {
+                Button(model.portIntelFailed.contains(port) ? "Try Again" : "Look Up Port \(port)", systemImage: "magnifyingglass") {
+                    model.lookUpPort(port)
+                }
+            }
+        }
+        .tabularNumbers()
     }
 
     private func remote(_ c: Connection) -> String {

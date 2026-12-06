@@ -40,6 +40,8 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public var defaultAlertRemember: AlertDecision.Remember = .forever
     /// Monitoring-only mode sees addresses, not names. When on, Egron resolves the host name of each new remote address with a reverse DNS query to the configured DNS server. Off by default.
     public var resolveHostNames: Bool = false
+    /// Asks the SANS Internet Storm Center about a port when the person clicks Look Up. Off by default.
+    public var lookUpPorts: Bool = false
     /// Incoming connections no rule decides are allowed from the local network.
     public var allowIncomingFromLocalNetwork: Bool = true
     /// Fetch the new DB-IP City Lite release each month. Only applies once the user downloaded it. Off by default.
@@ -145,7 +147,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
 
     private enum CodingKeys: String, CodingKey {
         case showMenuBarIcon, menuBarItem, showDockIcon, launchAtLogin, showAlerts, playAlertSound, historyRetentionDays
-        case switchProfilesAutomatically, showLocations, defaultAlertScope, defaultAlertRemember, resolveHostNames
+        case switchProfilesAutomatically, showLocations, defaultAlertScope, defaultAlertRemember, resolveHostNames, lookUpPorts
         case allowIncomingFromLocalNetwork, updateCityDatabaseMonthly, homeLocationSource, pinnedHomeLocation
         case updateCountryDatabaseMonthly
         case askBeforeQuitting
@@ -178,6 +180,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         defaultAlertScope = try c.decodeIfPresent(AlertDecision.ServerScope.self, forKey: .defaultAlertScope) ?? defaultAlertScope
         defaultAlertRemember = try c.decodeIfPresent(AlertDecision.Remember.self, forKey: .defaultAlertRemember) ?? defaultAlertRemember
         resolveHostNames = try c.decodeIfPresent(Bool.self, forKey: .resolveHostNames) ?? resolveHostNames
+        lookUpPorts = try c.decodeIfPresent(Bool.self, forKey: .lookUpPorts) ?? lookUpPorts
         allowIncomingFromLocalNetwork = try c.decodeIfPresent(Bool.self, forKey: .allowIncomingFromLocalNetwork) ?? allowIncomingFromLocalNetwork
         updateCityDatabaseMonthly = try c.decodeIfPresent(Bool.self, forKey: .updateCityDatabaseMonthly) ?? updateCityDatabaseMonthly
         updateCountryDatabaseMonthly = try c.decodeIfPresent(Bool.self, forKey: .updateCountryDatabaseMonthly) ?? updateCountryDatabaseMonthly

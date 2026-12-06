@@ -28,6 +28,7 @@ struct DataSettings: View {
             ManagementSection()
             Section("Monitoring") {
                 Toggle("Look up host names for addresses", isOn: model.setting(\.resolveHostNames))
+                Toggle("Look up ports at SANS ISC", isOn: model.setting(\.lookUpPorts))
                 Toggle("Update subscribed blocklists automatically", isOn: model.setting(\.autoUpdateBlocklists))
             }
             Section {

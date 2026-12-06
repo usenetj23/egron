@@ -76,3 +76,30 @@ struct PortGroupTests {
         #expect(back.portGroups.isEmpty)
     }
 }
+
+struct PortIntelTests {
+    @Test func readsTheCentersReply() throws {
+        let json = Data(#"{"number":3389,"data":{"date":"2026-12-06","records":6406,"targets":220,"sources":443,"tcp":95,"udp":3,"datein":"2026-12-06","portin":3389},"services":{"udp":{"service":"ms-term-services","name":"MS Terminal Services"},"tcp":{"service":"ms-term-services","name":"MS Terminal Services"}}}"#.utf8)
+        let intel = try #require(SANSPorts.parse(json, port: 3389))
+        #expect(intel.records == 6406 && intel.sources == 443 && intel.targets == 220)
+        #expect(intel.serviceName == "MS Terminal Services")
+        #expect(intel.date == "2026-12-06")
+    }
+
+    @Test func aPortWithoutAServiceHasNoName() throws {
+        let json = Data(#"{"number":8123,"data":{"date":"2026-12-06","records":156,"targets":101,"sources":64},"services":{"udp":{"service":0,"name":0},"tcp":{"service":"---","name":"---"}}}"#.utf8)
+        let intel = try #require(SANSPorts.parse(json, port: 8123))
+        #expect(intel.service == nil && intel.serviceName == nil)
+        #expect(intel.records == 156)
+    }
+
+    @Test func refusesWhatIsNotTheDocumentedShape() {
+        #expect(SANSPorts.parse(Data("<html>".utf8), port: 1) == nil)
+        #expect(SANSPorts.parse(Data(#"{"number":1}"#.utf8), port: 1) == nil)
+        #expect(SANSPorts.parse(Data(count: 70_000), port: 1) == nil)
+    }
+
+    @Test func theAddressIsFixedAndCarriesOnlyThePort() {
+        #expect(SANSPorts.url(for: 443)?.absoluteString == "https://isc.sans.edu/api/port/443?json")
+    }
+}
