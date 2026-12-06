@@ -6,6 +6,10 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **More statistics on Traffic.** Top downloading and top uploading applications, allowed and blocked connections
+  over time, and the domains each browser loaded from.
+- **More browsers recognized** (Zen, Orion, LibreWolf, Waterfox, Tor Browser), so browser only blocklists now apply
+  to them.
 - **Connection Log window.** Every connection opening with its time, verdict, application, destination and reason,
   filtered by time, verdict and text, with saved filters, details, blocking from an entry and CSV export (Pro). Open
   it with Shift Command L. It follows the history retention setting and keeps at most 200,000 entries.

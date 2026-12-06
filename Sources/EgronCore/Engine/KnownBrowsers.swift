@@ -21,6 +21,11 @@ public enum KnownBrowsers {
         "company.thebrowser.Browser",          // Arc
         "com.operasoftware.Opera",
         "com.vivaldi.Vivaldi",
+        "app.zen-browser.zen",
+        "com.kagi.kagimacOS",                  // Orion
+        "io.gitlab.librewolf-community",
+        "net.waterfox.waterfox",
+        "org.torproject.torbrowser",
     ]
 
     /// Substring markers for the name fallback (helper processes, un-bundled builds).

@@ -42,6 +42,12 @@ installed in `/Applications`, after Diagnostics passes.
 - [ ] A capture on one interface with a port and a host filter records only that traffic.
 - [ ] Repeat opens the form with the same settings. Delete moves the file to the Trash.
 
+## Traffic statistics
+
+- [ ] Top Download and Top Upload follow the range and application filters.
+- [ ] Sites by Browser lists domains for each browser that was used; without the filter extension many connections
+      only have an address.
+
 ## Connection log
 
 - [ ] Window > Connection Log lists new connections while open; with Live off the list stays still.

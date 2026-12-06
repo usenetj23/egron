@@ -247,6 +247,17 @@ extension AppModel {
         return report
     }
 
+    /// Every application with traffic in the range, for rankings by one direction.
+    func allApplicationTraffic(range: TrafficRange, appID: String?) -> [AppTraffic] {
+        _ = trafficRevision
+        refreshTrafficCache()
+        return ledger.topApps(range, limit: 500).filter { appID == nil || $0.app.id == appID }
+    }
+
+    func browserSites(range: TrafficRange, appID: String?) -> [BrowserSites] {
+        BrowserSites.summarize(connectionsInRange(range).filter { appID == nil || $0.app.id == appID })
+    }
+
     public func trafficApplications(range: TrafficRange) -> [AppIdentity] {
         _ = trafficRevision
         refreshTrafficCache()

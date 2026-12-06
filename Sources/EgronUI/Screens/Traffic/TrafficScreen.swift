@@ -65,6 +65,10 @@ struct TrafficScreen: View {
                     LanDevicesCard()
                     TrafficChartCard(data: TrafficChartData(range: range, samples: report.samples), title: "Data over Time")
                     panels(report)
+                    TopTransferCards(apps: model.allApplicationTraffic(range: range, appID: appID),
+                                     onOpen: { openMonitor(search: $0.app.name) })
+                    VerdictChartCard(samples: report.samples)
+                    BrowserSitesCard(browsers: model.browserSites(range: range, appID: appID), onOpen: { openMonitor(search: $0) })
                 }
                 .padding(Theme.Spacing.screen)
             }
