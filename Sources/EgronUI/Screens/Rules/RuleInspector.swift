@@ -40,6 +40,7 @@ struct RuleInspector: View {
         return ref.pinnedHash == nil ? "Any program at this path" : "Only the build seen when the rule was made"
     }
     private var sentence: String { RuleSentence.make(rule, appGroups: model.appGroups) }
+    private var aiID: String { AppModel.aiRuleID(rule) }
 
     var body: some View {
         Form {
@@ -133,6 +134,24 @@ struct RuleInspector: View {
             Section("How this rule is evaluated") {
                 Text(model.explanation(for: rule)).font(.callout).fixedSize(horizontal: false, vertical: true)
                 if let suggestion { suggestionRow(suggestion) }
+            }
+
+            if model.aiConfigured || model.aiExplanation(for: aiID) != nil || model.aiBusy(for: aiID) {
+                Section("AI Explanation") {
+                    if model.aiBusy(for: aiID) {
+                        HStack(spacing: Theme.Spacing.s) {
+                            ProgressView().controlSize(.small)
+                            Text("Asking the model…").font(.caption).foregroundStyle(.secondary)
+                        }
+                    } else if let text = model.aiExplanation(for: aiID) {
+                        Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
+                        Button("Ask again") { model.clearAIExplanation(for: aiID); model.askAIAbout(rule: rule) }
+                            .controlSize(.small)
+                    } else {
+                        Button("Explain this rule", systemImage: "sparkles") { model.askAIAbout(rule: rule) }
+                            .controlSize(.small)
+                    }
+                }
             }
 
             Section("Activity") {

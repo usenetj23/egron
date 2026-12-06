@@ -175,6 +175,9 @@ extension AppModel {
     /// Ask the model about a connection that was recorded or is waiting in an alert.
     public func askAIAbout(connection: Connection, id: String) { askAI(id: id, facts: connectionFacts(connection)) }
     public func askAIAbout(alert: PendingAlert, id: String) { askAI(id: id, facts: alertFacts(alert)) }
+    /// Ask the model whether a rule is sensible, too broad or no longer needed.
+    public func askAIAbout(rule: Rule) { askAI(id: Self.aiRuleID(rule), facts: ruleFacts(rule), system: Self.rulePrompt) }
+    public static func aiRuleID(_ rule: Rule) -> String { "rule:\(rule.id.uuidString)" }
 
     public func clearAIExplanation(for id: String) { aiExplanations.removeValue(forKey: id); aiRecommendations.removeValue(forKey: id) }
 
@@ -208,6 +211,26 @@ extension AppModel {
         the single most sensible action (block = deny it, allow = keep it, monitor = watch it, \
         log = nothing to do but record it, none = leave it alone).
         """
+
+    private static let rulePrompt = """
+        You are a security assistant inside Egron, a personal firewall. Review the rule in two or three short \
+        sentences: what it allows or blocks, whether it is broader than it needs to be, and whether it looks \
+        unused or redundant from its activity. Plain language, no preamble, no lists.
+        """
+
+    private func ruleFacts(_ rule: Rule) -> String {
+        var lines = [
+            "Rule: \(ruleSentence(rule))",
+            "Action: \(rule.action.title)",
+            "Enabled: \(rule.isEnabled ? "yes" : "no")",
+            "Expires: \(rule.lifetime == .forever ? "never" : rule.lifetime.title)",
+            "Matches so far: \(rule.matchCount)",
+            "Last match: \(rule.lastMatchedAt == nil ? "never" : Formatting.relativeTime(from: rule.lastMatchedAt))",
+            "Created: \(Formatting.shortDate(rule.createdAt))",
+        ]
+        if !rule.notes.isEmpty { lines.append("Notes: \(rule.notes)") }
+        return lines.joined(separator: "\n")
+    }
 
     func askAI(id: String, facts: String, system: String? = nil) {
         guard aiConfigured, !aiBusyIDs.contains(id) else { return }
