@@ -77,7 +77,7 @@ public struct RulesArchive: Codable, Sendable, Equatable {
         catch { throw ImportError.invalid(String(describing: error)) }
         guard archive.version <= currentVersion else { throw ImportError.unsupportedVersion(archive.version) }
         for group in archive.hostGroups ?? [] {
-            if group.entries.count > HostGroup.maxEntries || group.entries.contains(where: { !HostGroup.isValid($0) }) {
+            if !group.isWellFormed {
                 throw ImportError.invalid("host group “\(group.name)” has too many or unreadable entries")
             }
         }

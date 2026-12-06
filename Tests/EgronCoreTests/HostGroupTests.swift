@@ -63,3 +63,32 @@ struct HostGroupTests {
         #expect(HostGroup.addressCount(of: entry) == count)
     }
 }
+
+struct NetworkObjectTests {
+    @Test func aHostNetworkOrRangeHoldsOneEntryOfItsKind() {
+        #expect(HostGroup(name: "a", entries: ["203.0.113.5"], kind: .host).isWellFormed)
+        #expect(HostGroup(name: "a", entries: ["example.com"], kind: .host).isWellFormed)
+        #expect(HostGroup(name: "a", entries: ["10.0.0.0/24"], kind: .network).isWellFormed)
+        #expect(HostGroup(name: "a", entries: ["10.0.0.5-10.0.0.40"], kind: .range).isWellFormed)
+        #expect(!HostGroup(name: "a", entries: ["10.0.0.0/24"], kind: .host).isWellFormed)
+        #expect(!HostGroup(name: "a", entries: ["203.0.113.5"], kind: .range).isWellFormed)
+        #expect(!HostGroup(name: "a", entries: ["203.0.113.5", "example.com"], kind: .host).isWellFormed)
+        #expect(HostGroup(name: "a", entries: ["203.0.113.5", "example.com"], kind: .group).isWellFormed)
+    }
+
+    @Test func aGroupSavedBeforeObjectsIsAGroup() throws {
+        let id = UUID()
+        let json = Data(#"{"id":"\#(id.uuidString)","name":"Old","entries":["10.0.0.0/8"]}"#.utf8)
+        let group = try JSONDecoder().decode(HostGroup.self, from: json)
+        #expect(group.kind == .group)
+        #expect(group.entries == ["10.0.0.0/8"])
+    }
+
+    @Test func anObjectIsUsedByRulesLikeAGroup() {
+        let host = HostGroup(name: "Printer", entries: ["203.0.113.9"], kind: .host)
+        let rule = Fx.rule(.deny, server: .group(host.id))
+        let engine = RuleEngine(.init(rules: [rule], groups: [Fx.group], hostGroups: [host]))
+        #expect(engine.evaluate(Fx.req(host: nil, ip: "203.0.113.9")).matchedRuleID == rule.id)
+        #expect(engine.evaluate(Fx.req(host: nil, ip: "203.0.113.10")).matchedRuleID == nil)
+    }
+}

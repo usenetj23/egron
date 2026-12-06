@@ -27,7 +27,7 @@ extension AppModel {
     }
 
     private func addServer(of c: Connection, toHostGroup id: UUID) {
-        guard var group = hostGroups.first(where: { $0.id == id }), group.entries.count < HostGroup.maxEntries else { return }
+        guard var group = hostGroups.first(where: { $0.id == id }), group.kind == .group, group.entries.count < HostGroup.maxEntries else { return }
         // An incoming caller's name is whatever its own DNS says, so only its address is taken.
         let entry = (c.direction == .incoming ? c.endpoint.ip : c.endpoint.host ?? c.endpoint.ip).lowercased()
         guard IPAddress(entry)?.isLoopback != true, !group.entries.contains(entry), HostGroup.isValid(entry) else { return }

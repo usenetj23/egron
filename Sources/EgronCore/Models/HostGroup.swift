@@ -6,9 +6,50 @@ public struct HostGroup: Sendable, Codable, Hashable, Identifiable {
     public var id: UUID
     public var name: String
     public var entries: [String]
+    public var kind: Kind
 
-    public init(id: UUID = UUID(), name: String, entries: [String] = []) {
-        self.id = id; self.name = name; self.entries = entries
+    /// What the object is. Only a group holds several entries; the others name one host, network or range.
+    public enum Kind: String, Sendable, Codable, CaseIterable, Hashable {
+        case group, host, network, range
+
+        public var title: String {
+            switch self { case .group: "Host Group"; case .host: "Host"; case .network: "Network"; case .range: "Range" }
+        }
+        public var plural: String {
+            switch self { case .group: "Host Groups"; case .host: "Hosts"; case .network: "Networks"; case .range: "Ranges" }
+        }
+
+        /// Whether a single entry fits this kind.
+        func accepts(_ entry: String) -> Bool {
+            let found = HostGroup.kind(of: entry)
+            switch self {
+            case .group: return found != nil
+            case .host: return found == .address || found == .name || found == .domain
+            case .network: return found == .subnet
+            case .range: return found == .range
+            }
+        }
+    }
+
+    public init(id: UUID = UUID(), name: String, entries: [String] = [], kind: Kind = .group) {
+        self.id = id; self.name = name; self.entries = entries; self.kind = kind
+    }
+
+    private enum CodingKeys: String, CodingKey { case id, name, entries, kind }
+
+    /// Groups saved before objects existed are groups.
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        name = try c.decode(String.self, forKey: .name)
+        entries = try c.decode([String].self, forKey: .entries)
+        kind = try c.decodeIfPresent(Kind.self, forKey: .kind) ?? .group
+    }
+
+    /// Whether every entry fits the kind: a group any number of valid ones, anything else exactly one of its sort.
+    public var isWellFormed: Bool {
+        kind == .group ? entries.count <= Self.maxEntries && entries.allSatisfy(Self.isValid)
+                       : entries.count == 1 && kind.accepts(entries[0])
     }
 
     public static let maxEntries = 5_000

@@ -75,7 +75,7 @@ struct RuleEditorSheet: View {
             Toggle("Save packet capture", isOn: $draft.extras.capture)
             Picker("Add server to", selection: $draft.extras.hostGroupID) {
                 Text("No host group").tag(UUID?.none)
-                ForEach(model.hostGroups) { Text($0.name).tag(Optional($0.id)) }
+                ForEach(model.hostGroups.filter { $0.kind == .group }) { Text($0.name).tag(Optional($0.id)) }
             }
             Picker("Add application to", selection: $draft.extras.appGroupID) {
                 Text("No application group").tag(UUID?.none)
@@ -208,9 +208,9 @@ struct RuleEditorSheet: View {
             .pickerStyle(.segmented)
             
             if draft.serverKind == .group {
-                Picker("Host group", selection: $draft.hostGroupID) {
+                Picker("Object", selection: $draft.hostGroupID) {
                     Text("None").tag(UUID?.none)
-                    ForEach(model.hostGroups) { Text($0.name).tag(Optional($0.id)) }
+                    ForEach(model.hostGroups) { Text("\($0.name) (\($0.kind.title.lowercased()))").tag(Optional($0.id)) }
                 }
                 } else if draft.serverKind != .any {
                 TextField("Server value", text: $draft.serverText, prompt: Text(serverPrompt))

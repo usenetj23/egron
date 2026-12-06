@@ -14,7 +14,7 @@ public enum Route: String, CaseIterable, Hashable, Identifiable, Sendable {
         case .alerts: "Alerts"
         case .rules: "Rules"
         case .applications: "Applications"
-        case .hostGroups: "Host Groups"
+        case .hostGroups: "Network Objects"
         case .portGroups: "Port Groups"
         case .profiles: "Profiles"
         case .blocklists: "Blocklists"

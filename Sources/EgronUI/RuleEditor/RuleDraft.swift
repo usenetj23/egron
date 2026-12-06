@@ -162,7 +162,7 @@ struct RuleDraft {
         switch serverKind {
         case .any: server = .any
         case .group:
-            if let hostGroupID { server = .group(hostGroupID) } else { errors.append("Choose a host group."); server = .any }
+            if let hostGroupID { server = .group(hostGroupID) } else { errors.append("Choose an object."); server = .any }
         case .domain, .host:
             let isDomain = serverKind == .domain
             var value = DomainName.normalize(text)
