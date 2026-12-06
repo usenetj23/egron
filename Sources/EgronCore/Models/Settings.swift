@@ -61,8 +61,19 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public var threatIntelAPIKey: String = ""
     /// Platform address when the provider is OpenCTI.
     public var threatIntelBaseURL: String = ""
+    /// Providers tried when the main one has used up its quota or its key is refused, in this order. One per provider.
+    public var threatIntelBackups: [ThreatIntelAccount] = []
     /// AbuseIPDB checks per day the account allows.
     public var abuseIPDBDailyLimit: Int = AppSettings.abuseIPDBPlans[0].limit
+    /// The main provider and then the backups, those that are set up.
+    public var threatIntelAccounts: [ThreatIntelAccount] {
+        let main = ThreatIntelAccount(id: ThreatIntelAccount.primaryID, provider: threatIntelProvider, apiKey: threatIntelAPIKey,
+                                      baseURL: threatIntelBaseURL,
+                                      dailyLimit: threatIntelProvider == .abuseipdb ? abuseIPDBDailyLimit : nil)
+        var seen = Set<ThreatIntelProvider>()
+        return ([main] + threatIntelBackups).filter { $0.isConfigured && seen.insert($0.provider).inserted }
+    }
+
     public static let abuseIPDBPlans: [(name: String, limit: Int)] = [
         ("Standard", 1_000), ("Webmaster", 3_000), ("Supporter", 5_000), ("Basic", 10_000), ("Premium", 50_000),
     ]
@@ -152,7 +163,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         case updateCountryDatabaseMonthly
         case askBeforeQuitting
         case autoUpdateBlocklists
-        case threatIntelProvider, threatIntelAPIKey, threatIntelBaseURL, abuseIPDBDailyLimit
+        case threatIntelProvider, threatIntelAPIKey, threatIntelBaseURL, threatIntelBackups, abuseIPDBDailyLimit
         case aiExplanationsEnabled, aiEndpointURL, aiModel, aiProvider, aiProviderModels, alertsClearedAt
         case notificationsEnabled, notifyOnPrompts, notifyOnThreats, notifyOnDevices
         case settingsEditingProtected, hasCompletedOnboarding
@@ -193,6 +204,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         threatIntelAPIKey = try c.decodeIfPresent(String.self, forKey: .threatIntelAPIKey) ?? threatIntelAPIKey
         threatIntelBaseURL = try c.decodeIfPresent(String.self, forKey: .threatIntelBaseURL) ?? threatIntelBaseURL
         abuseIPDBDailyLimit = try c.decodeIfPresent(Int.self, forKey: .abuseIPDBDailyLimit) ?? abuseIPDBDailyLimit
+        threatIntelBackups = try c.decodeIfPresent([ThreatIntelAccount].self, forKey: .threatIntelBackups) ?? threatIntelBackups
         aiExplanationsEnabled = try c.decodeIfPresent(Bool.self, forKey: .aiExplanationsEnabled) ?? aiExplanationsEnabled
         aiEndpointURL = try c.decodeIfPresent(String.self, forKey: .aiEndpointURL) ?? aiEndpointURL
         aiModel = try c.decodeIfPresent(String.self, forKey: .aiModel) ?? aiModel

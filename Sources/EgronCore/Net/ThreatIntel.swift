@@ -434,3 +434,28 @@ extension ThreatIntelFetcher {
         return report
     }
 }
+
+// MARK: - Several providers
+
+/// One provider with its own key, in the order checks try them.
+public struct ThreatIntelAccount: Sendable, Codable, Hashable, Identifiable {
+    public var id: UUID
+    public var provider: ThreatIntelProvider
+    public var apiKey: String
+    /// Platform address, for OpenCTI.
+    public var baseURL: String
+    /// Checks per day the account allows, when the provider has such a limit that Egron knows.
+    public var dailyLimit: Int?
+
+    /// The account the settings name as the main one.
+    public static let primaryID = UUID(uuidString: "00000000-0000-0000-0000-00000000A001")!
+
+    public init(id: UUID = UUID(), provider: ThreatIntelProvider, apiKey: String = "", baseURL: String = "", dailyLimit: Int? = nil) {
+        self.id = id; self.provider = provider; self.apiKey = apiKey; self.baseURL = baseURL; self.dailyLimit = dailyLimit
+    }
+
+    /// Whether it can be used at all: a provider that is on and has what it needs.
+    public var isConfigured: Bool {
+        provider != .none && (!provider.needsAPIKey || !apiKey.isEmpty) && (!provider.needsBaseURL || !baseURL.isEmpty)
+    }
+}

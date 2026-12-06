@@ -17,7 +17,24 @@ struct IntelligenceSettings: View {
         .formStyle(.grouped)
     }
 
-    private var threatIntelSection: some View {
+    @ViewBuilder private var threatIntelSection: some View {
+        mainProviderSection
+        if model.settings.threatIntelProvider != .none {
+            ForEach(Array(model.settings.threatIntelBackups.enumerated()), id: \.element.id) { index, account in
+                backupSection(index: index, account: account)
+            }
+            Section {
+                Menu("Add Backup Provider", systemImage: "plus") {
+                    ForEach(unusedProviders, id: \.self) { provider in
+                        Button(provider.title) { addBackup(provider) }
+                    }
+                }
+                .disabled(unusedProviders.isEmpty)
+            }
+        }
+    }
+
+    private var mainProviderSection: some View {
         Section {
             Picker("Reputation provider", selection: model.setting(\.threatIntelProvider)) {
                 ForEach(ThreatIntelProvider.allCases) { provider in Text(provider.title).tag(provider) }
@@ -38,8 +55,62 @@ struct IntelligenceSettings: View {
                     Text("\(model.abuseIPDBChecksToday.formatted()) of \(model.settings.abuseIPDBDailyLimit.formatted())")
                 }
             }
+            if model.settings.threatIntelProvider != .none, !model.settings.threatIntelBackups.isEmpty {
+                LabeledContent("In use now", value: model.activeThreatAccount()?.provider.title ?? "None can take a check")
+            }
         } header: {
             Text("Threat Intelligence")
+        }
+    }
+
+    /// Providers not yet used, as the main one or a backup.
+    private var unusedProviders: [ThreatIntelProvider] {
+        let used = Set([model.settings.threatIntelProvider] + model.settings.threatIntelBackups.map(\.provider))
+        return ThreatIntelProvider.allCases.filter { $0 != .none && !used.contains($0) }
+    }
+
+    private func addBackup(_ provider: ThreatIntelProvider) {
+        model.updateSettings(by: .user) {
+            $0.threatIntelBackups.append(ThreatIntelAccount(provider: provider, dailyLimit: provider == .abuseipdb ? AppSettings.abuseIPDBPlans[0].limit : nil))
+        }
+    }
+
+    private func change(_ id: UUID, _ transform: @escaping (inout ThreatIntelAccount) -> Void) {
+        model.updateSettings(by: .user) { settings in
+            guard let i = settings.threatIntelBackups.firstIndex(where: { $0.id == id }) else { return }
+            transform(&settings.threatIntelBackups[i])
+        }
+    }
+
+    /// A provider tried after the ones above it when they cannot take a check.
+    private func backupSection(index: Int, account: ThreatIntelAccount) -> some View {
+        let id = account.id
+        return Section {
+            if account.provider.needsBaseURL {
+                TextField("Platform address", text: Binding(get: { account.baseURL }, set: { v in change(id) { $0.baseURL = v } }),
+                          prompt: Text("http://opencti.local:8080"))
+            }
+            SecureField(account.provider == .opencti ? "API token" : "API key",
+                        text: Binding(get: { account.apiKey }, set: { v in change(id) { $0.apiKey = v } }))
+            if account.provider == .abuseipdb {
+                Picker("Account plan", selection: Binding(get: { account.dailyLimit ?? AppSettings.abuseIPDBPlans[0].limit },
+                                                          set: { v in change(id) { $0.dailyLimit = v } })) {
+                    ForEach(AppSettings.abuseIPDBPlans, id: \.limit) { plan in
+                        Text("\(plan.name) (\(plan.limit.formatted()) per day)").tag(plan.limit)
+                    }
+                }
+            }
+            if account.isConfigured {
+                LabeledContent("Checks used today") {
+                    let used = model.threatChecksToday(account).formatted()
+                    Text(account.dailyLimit.map { "\(used) of \($0.formatted())" } ?? used)
+                }
+            }
+            Button("Remove", role: .destructive) {
+                model.updateSettings(by: .user) { $0.threatIntelBackups.removeAll { $0.id == id } }
+            }
+        } header: {
+            Text("Backup \(index + 1): \(account.provider.title)")
         }
     }
 

@@ -24,12 +24,10 @@ extension AppModel {
     /// in the last hour that are due (no verdict, an expired one, or a failure whose
     /// back-off ran out; see `ThreatIntelSchedule`). Local addresses are never sent.
     func checkThreatIntelligence(now: Date = Date()) {
-        let provider = settings.threatIntelProvider
-        let key = settings.threatIntelAPIKey
-        guard provider != .none, !key.isEmpty else { return }
         threatIntelSchedule.prune(now: now)
-        guard threatIntelSchedule.providerAvailable(provider, apiKey: key, now: now),
-              canSendThreatIntelCheck(now: now) else { return }
+        guard let account = activeThreatAccount(now: now) else { return }
+        let provider = account.provider
+        let key = account.apiKey
         let window = now.addingTimeInterval(-3_600)
         var candidates: [String] = []
         for connection in connections where connection.lastSeen >= window {
@@ -46,16 +44,29 @@ extension AppModel {
         for ip in (unknown + stale).prefix(5) { startThreatIntelCheck(ip, now: now) }
     }
 
+    /// Checks sent today with the key of this account.
+    public func threatChecksToday(_ account: ThreatIntelAccount) -> Int {
+        threatIntelCache.used(account.provider, apiKey: account.apiKey, now: clock())
+    }
+
     /// AbuseIPDB checks sent today with the current key.
     public var abuseIPDBChecksToday: Int {
         threatIntelCache.used(.abuseipdb, apiKey: settings.threatIntelAPIKey, now: clock())
     }
 
-    func canSendThreatIntelCheck(now: Date) -> Bool {
-        let provider = settings.threatIntelProvider
-        return threatIntelCache.canSend(provider, apiKey: settings.threatIntelAPIKey,
-                                        dailyLimit: provider == .abuseipdb ? settings.abuseIPDBDailyLimit : nil, now: now)
+    /// Whether this account can take one more check now: under its limit, not blocked by the provider, key not refused.
+    func canUse(_ account: ThreatIntelAccount, now: Date) -> Bool {
+        threatIntelSchedule.providerAvailable(account.provider, apiKey: account.apiKey, now: now)
+            && threatIntelCache.canSend(account.provider, apiKey: account.apiKey, dailyLimit: account.dailyLimit, now: now)
     }
+
+    /// The first provider, main one first, that can take a check now. Nil when none can.
+    public func activeThreatAccount(now: Date? = nil) -> ThreatIntelAccount? {
+        let now = now ?? clock()
+        return settings.threatIntelAccounts.first { canUse($0, now: now) }
+    }
+
+    func canSendThreatIntelCheck(now: Date) -> Bool { activeThreatAccount(now: now) != nil }
 
     func persistThreatIntelCache() {
         guard let data = try? JSONEncoder().encode(threatIntelCache) else { return }
@@ -67,16 +78,16 @@ extension AppModel {
         guard settings.threatIntelProvider != .none else { return }
         let now = clock()
         guard threatIntelChecks[ip] == nil, canSendThreatIntelCheck(now: now) else { return }
-        if let verdict = threatVerdicts[ip], verdict.provider == settings.threatIntelProvider,
+        if let verdict = threatVerdicts[ip], settings.threatIntelAccounts.contains(where: { $0.provider == verdict.provider }),
            ThreatIntelSchedule.isFresh(verdict, now: now) { return }
         startThreatIntelCheck(ip, now: now)
     }
 
     private func startThreatIntelCheck(_ ip: String, now: Date) {
-        guard canSendThreatIntelCheck(now: now) else { return }
-        let provider = settings.threatIntelProvider
-        let key = settings.threatIntelAPIKey
-        let base = settings.threatIntelBaseURL
+        guard let account = activeThreatAccount(now: now) else { return }
+        let provider = account.provider
+        let key = account.apiKey
+        let base = account.baseURL
         let fetcher = threatIntelFetcher
         if ThreatIntelFetcher.isShareable(ip) {
             threatIntelCache.spend(provider, apiKey: key, now: now)
