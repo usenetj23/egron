@@ -11,9 +11,13 @@ public final class CaptureCenter {
 
     public enum Failure: Error, Equatable {
         case alreadyRunning
+        case rulesTooLarge
+        case rulesNotText
 
         public var message: String {
             switch self {
+            case .rulesTooLarge: "The rules files are larger than 8 MB."
+            case .rulesNotText: "The rules file is not text."
             case .alreadyRunning: "A capture is already running. Stop it first."
             }
         }
@@ -26,6 +30,9 @@ public final class CaptureCenter {
     public var selection: Set<UUID> = []
     /// A capture another screen suggests; the window opens its form with it.
     public var draft: CaptureSpec?
+    /// Whether a packet rules file is loaded; `rulesRevision` moves when it changes.
+    public private(set) var hasRules = false
+    public private(set) var rulesRevision = 0
     /// Why the list could not be written last time.
     public private(set) var saveError: String?
 
@@ -45,6 +52,32 @@ public final class CaptureCenter {
             closed.failure = "Egron quit during the capture."
             return closed
         }
+        hasRules = FileManager.default.fileExists(atPath: rulesURL.path)
+    }
+
+    public var rulesURL: URL { library.directory.appendingPathComponent("packet.rules") }
+
+    /// Replaces the packet rules with the text of these files, kept in the captures folder.
+    public func importRules(_ urls: [URL]) throws {
+        var data = Data()
+        for url in urls {
+            let size = try url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
+            guard size + data.count <= PacketRuleSet.maximumBytes else { throw Failure.rulesTooLarge }
+            data += try Data(contentsOf: url)
+            data += Data("\n".utf8)
+        }
+        guard String(data: data, encoding: .utf8) != nil else { throw Failure.rulesNotText }
+        try FileManager.default.createDirectory(at: library.directory, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        try data.write(to: rulesURL, options: .atomic)
+        hasRules = true
+        rulesRevision += 1
+    }
+
+    public func removeRules() {
+        try? FileManager.default.removeItem(at: rulesURL)
+        hasRules = false
+        rulesRevision += 1
     }
 
     public var directory: URL { library.directory }

@@ -6,6 +6,8 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **Suricata and Snort rules for saved captures.** A new Rules tab in Packet Captures. Only the packet by packet subset
+  is run (no pcre, no application layer, no stream reassembly, `flow` ignored); other rules are skipped with the reason.
 - **Detections screen.** Each kind of finding can be turned off, given your own priority, and made to notify, post to
   the webhook or deny its host for 24 hours or for good. Hosts on the local network are never blocked this way, and
   such rules are marked unapproved.

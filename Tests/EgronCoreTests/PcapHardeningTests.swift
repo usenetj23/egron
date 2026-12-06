@@ -58,6 +58,16 @@ private func noise(_ n: Int, seed: UInt32 = 0x1234_5678) -> [UInt8] {
 
 private let httpRequest = ipv4(6, client, server, tcp(50_000, 80, Array("GET /index.html HTTP/1.1\r\n".utf8)))
 
+@Suite("Packet rules on a capture file") struct PacketRulesOnCaptureTests {
+    @Test func matchesComeFromTheFileAndReachTheDigest() {
+        let rules = PacketRuleSet(text: #"alert tcp any any -> any 80 (msg:"index fetched"; content:"GET /index"; sid:7;)"#)
+        let analysis = CaptureAnalysis(data: classic(packets: [httpRequest]), rules: rules)
+        #expect(analysis.ruleMatches.map(\.destination) == ["93.184.216.34:80"])
+        #expect(analysis.digest.contains("index fetched (sid 7"))
+        #expect(CaptureAnalysis(data: classic(packets: [httpRequest])).ruleMatches.isEmpty)
+    }
+}
+
 @Suite("PCAP hardening")
 struct PcapHardeningTests {
     // MARK: Short packet blocks

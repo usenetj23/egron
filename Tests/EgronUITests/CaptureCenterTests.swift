@@ -26,6 +26,21 @@ import Testing
         #expect(CaptureCenter(directory: directory).records == c.records, "the list survives a restart")
     }
 
+    @Test func importedRulesAreKeptAndCanBeRemoved() throws {
+        let source = FileManager.default.temporaryDirectory.appendingPathComponent("rules-\(UUID().uuidString).rules")
+        try Data(#"alert tcp any any -> any any (msg:"x"; content:"x"; sid:1;)"#.utf8).write(to: source)
+        let c = center()
+        #expect(!c.hasRules)
+        try c.importRules([source])
+        #expect(c.hasRules && c.rulesRevision == 1)
+        #expect(PacketRuleSet(text: try String(contentsOf: c.rulesURL, encoding: .utf8)).rules.map(\.sid) == [1])
+        #expect(CaptureCenter(directory: directory).hasRules, "the rules survive a restart")
+        try Data([0xff, 0xfe, 0x00]).write(to: source)
+        #expect(throws: CaptureCenter.Failure.rulesNotText) { try c.importRules([source]) }
+        c.removeRules()
+        #expect(!c.hasRules && !FileManager.default.fileExists(atPath: c.rulesURL.path))
+    }
+
     @Test func aFailedCaptureSaysWhy() async throws {
         let c = center(status: 1, output: "User canceled.", writes: false)
         try c.start(CaptureSpec())

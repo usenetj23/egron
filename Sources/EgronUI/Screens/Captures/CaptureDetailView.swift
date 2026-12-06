@@ -9,7 +9,7 @@ struct CaptureDetailView: View {
     var initialPane = Pane.overview
 
     enum Pane: String, CaseIterable {
-        case overview = "Overview", flows = "Conversations", signals = "Signals", text = "Text"
+        case overview = "Overview", flows = "Conversations", signals = "Signals", rules = "Rules", text = "Text"
     }
 
     private enum Content {
@@ -20,6 +20,8 @@ struct CaptureDetailView: View {
 
     @State private var pane: Pane?
     @State private var content = Content.loading
+    @State private var importingRules = false
+    @State private var rulesError: String?
 
     private var shownPane: Pane { pane ?? initialPane }
 
@@ -35,7 +37,18 @@ struct CaptureDetailView: View {
                 .padding(8)
                 body(of: record)
             }
-            .task(id: "\(record.id) \(record.state.rawValue)") { await load(record) }
+            .task(id: "\(record.id) \(record.state.rawValue) \(model.captures.rulesRevision)") { await load(record) }
+            .fileImporter(isPresented: $importingRules, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
+                guard let urls = try? result.get() else { return }
+                do {
+                    try model.captures.importRules(urls)
+                    rulesError = nil
+                } catch let error as CaptureCenter.Failure {
+                    rulesError = error.message
+                } catch {
+                    rulesError = error.localizedDescription
+                }
+            }
         } else {
             ContentUnavailableView("No Capture Selected", systemImage: "sidebar.bottom")
         }
@@ -48,6 +61,7 @@ struct CaptureDetailView: View {
         case (_, .failed(let why)): placeholder { Text(why) }
         case (.flows, .ready(let analysis)): flows(analysis)
         case (.signals, .ready(let analysis)): signals(record, analysis)
+        case (.rules, .ready(let analysis)): rules(analysis)
         case (.text, .ready(let analysis)): strings(analysis)
         }
     }
@@ -154,6 +168,39 @@ struct CaptureDetailView: View {
         }
     }
 
+    private func rules(_ analysis: CaptureAnalysis) -> some View {
+        List {
+            Section("Packet rules") {
+                LabeledContent("Loaded", value: Formatting.count(analysis.rules?.rules.count ?? 0))
+                if let set = analysis.rules {
+                    let partial = set.rules.filter(\.ignoresFlow).count
+                    if partial > 0 { LabeledContent("Checked without their flow option", value: Formatting.count(partial)) }
+                    if !set.skipped.isEmpty {
+                        DisclosureGroup("Not supported: \(Formatting.count(set.skipped.count))") {
+                            ForEach(set.skipped.prefix(200), id: \.self) { Text("Line \(String($0.line)): \($0.reason)").textSelection(.enabled) }
+                        }
+                    }
+                }
+                if let rulesError { Text(rulesError).foregroundStyle(.red) }
+                HStack {
+                    Button("Import Suricata or Snort Rules…") { importingRules = true }
+                    if model.captures.hasRules { Button("Remove Rules") { model.captures.removeRules() } }
+                }
+            }
+            if analysis.rules != nil {
+                Section("Matches") {
+                    if analysis.ruleMatches.isEmpty {
+                        Text("No rule matched in the packets checked.").foregroundStyle(.secondary)
+                    }
+                    ForEach(analysis.ruleMatches) { Text($0.line).textSelection(.enabled) }
+                }
+                if analysis.report.truncated {
+                    Section { Text("Only the first \(Formatting.count(PcapSignals.maxPacketCount)) packets were checked.") }
+                }
+            }
+        }
+    }
+
     private func strings(_ analysis: CaptureAnalysis) -> some View {
         ScrollView {
             Text(analysis.summary.asciiStrings.isEmpty ? "No readable text in the packets."
@@ -171,12 +218,12 @@ struct CaptureDetailView: View {
             content = .failed("Capturing. The contents appear when it ends.")
             return
         }
-        content = await Self.read(record.url)
+        content = await Self.read(record.url, rules: model.captures.hasRules ? model.captures.rulesURL : nil)
     }
 
-    @concurrent private static func read(_ url: URL) async -> Content {
+    @concurrent private static func read(_ url: URL, rules: URL?) async -> Content {
         do {
-            return .ready(try CaptureAnalysis.load(url))
+            return .ready(try CaptureAnalysis.load(url, rulesAt: rules))
         } catch {
             return .failed(error.message)
         }

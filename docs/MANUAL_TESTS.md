@@ -60,6 +60,11 @@ installed in `/Applications`, after Diagnostics passes.
 - [ ] With Block Host set, a new finding adds one unapproved deny rule; deleting it does not bring it back at once.
 - [ ] Notify and Webhook announce a warning finding once.
 
+## Packet rules
+
+- [ ] Packet Captures, Rules tab: import a rules file, see loaded and not supported counts and matches.
+- [ ] Remove Rules empties the tab; the rules stay after a restart until removed.
+
 ## Connection log
 
 - [ ] Window > Connection Log lists new connections while open; with Live off the list stays still.
