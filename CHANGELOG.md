@@ -124,6 +124,7 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Changed
 
+- Known Trackers is off on a new install until you say yes to the question on first launch.
 - **The Alerts screen stays responsive** with hundreds of findings: the list updates only when its contents change.
 - **Protection Health rows open the setting they describe.**
 - **The Network Monitor shows a host name** wherever one is known from reverse DNS.

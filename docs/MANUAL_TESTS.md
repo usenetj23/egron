@@ -90,6 +90,10 @@ installed in `/Applications`, after Diagnostics passes.
 - [ ] A hosted provider: save a key, List Models, choose one, Explain; Remove deletes the Keychain item.
 - [ ] A wrong key says to check the key.
 
+## First launch
+
+- [ ] A new install asks about known trackers; Not Now leaves the list off and it is not asked again.
+
 ## Connection log
 
 - [ ] Window > Connection Log lists new connections while open; with Live off the list stays still.

@@ -111,7 +111,7 @@ extension AppModel {
         }
     }
 
-    /// Answers the one-time offer an existing user gets.
+    /// Answers the one-time offer to block known trackers.
     public func acceptTrackerListOffer() {
         setTrackerListEnabled(true)
         declineTrackerListOffer()

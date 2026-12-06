@@ -49,7 +49,7 @@ The firewall is free: monitoring, alerts, rules, blocking and tracker protection
 - **Services**: block TeamViewer, AnyDesk, VPNs, social networks, messengers, AI assistants, encrypted DNS and more with one switch each. The list is built in, so blocking downloads nothing; for Tor exit nodes and malicious addresses there are online lists under Blocklists.
 - **Packet Captures**: record packets with the system's `tcpdump` (macOS asks for an administrator password), filtered by interface, protocol, host and port, and read the conversations and payload signals in Egron. The files stay on your Mac.
 - **Tidy Up**: finds redundant rules, rules that never match, and rules for apps that are no longer installed.
-- **Known Trackers**: a built-in list of analytics, advertising and crash reporting servers, on from the first run.
+- **Known Trackers**: a built-in list of analytics, advertising and crash reporting servers. Egron asks once whether to turn it on.
 - **Trackers report**: which apps contacted trackers and which companies run them, with one switch per app to block them.
 - **Blocklists**: subscribe to lists on the web (updated weekly) or import text files of domains, addresses and ranges, with per-entry exceptions.
 - **Profiles**: enable rule groups and blocklists per profile; switch automatically by Wi-Fi network.

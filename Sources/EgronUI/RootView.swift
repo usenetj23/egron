@@ -48,7 +48,7 @@ public struct RootView: View {
             Button("Block Trackers") { model.acceptTrackerListOffer() }
             Button("Not Now", role: .cancel) { model.declineTrackerListOffer() }
         } message: {
-            Text("Egron now includes a list of known analytics, advertising and crash reporting servers. Turning it on blocks them for every app. Sign-in, update, payment and AI services are never on it. You can turn it off in Blocklists or Settings, and allow single servers as exceptions.")
+            Text("Egron includes a list of known analytics, advertising and crash reporting servers. Turning it on blocks them for every app. Sign-in, update, payment and AI services are never on it. You can turn it off in Blocklists or Settings, and allow single servers as exceptions.")
         }
         .task { await model.start() }
     }

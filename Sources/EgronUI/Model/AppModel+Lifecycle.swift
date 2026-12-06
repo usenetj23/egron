@@ -156,7 +156,8 @@ extension AppModel {
             }
             bootstrapDefaults(freshInstall: freshInstall)
             if !freshInstall, !hasAppleServices, try await store.setting(StoreKey.appleServicesOffered) == nil { appleServicesOfferPending = true }
-            if !freshInstall, !hasTrackerList, !trackerCatalog.isEmpty,
+            // New installs are asked too: the list is never turned on without an answer.
+            if !hasTrackerList, !trackerCatalog.isEmpty,
                try await store.setting(StoreKey.trackerListOffered) == nil { trackerListOfferPending = true }
             refreshTrackerList()
             resetDailyCounters(now: clock())
@@ -182,8 +183,6 @@ extension AppModel {
             persist(.groups([g]))
         }
         if freshInstall && !hasAppleServices { insertAppleServices() }
-        // Before the default profile exists, so it starts with the list turned on.
-        if freshInstall && !hasTrackerList && !trackerCatalog.isEmpty { insertTrackerList() }
         if profiles.isEmpty {
             let p = Profile(name: "Default", symbolName: "person.crop.circle", mode: .alert, isFallback: true,
                             enabledGroupIDs: Set(groups.map(\.id)), enabledBlocklistIDs: Set(blocklists.map(\.id)), sortOrder: 0)
