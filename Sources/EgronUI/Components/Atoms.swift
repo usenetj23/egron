@@ -138,18 +138,48 @@ public struct SectionCard<Content: View, Accessory: View>: View {
     let title: String
     let accessory: Accessory
     let content: Content
+    private var collapseKey: String?
+    @State private var isCollapsed = false
 
     public init(_ title: String, @ViewBuilder accessory: () -> Accessory, @ViewBuilder content: () -> Content) {
         self.title = title; self.accessory = accessory(); self.content = content()
     }
 
+    /// A card whose title row folds the content away, remembered across launches.
+    public func collapsible() -> SectionCard {
+        var copy = self
+        copy.collapseKey = "egron.collapsed.\(title)"
+        return copy
+    }
+
     public var body: some View {
         Card {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
-                HStack { Text(title).font(.egSectionTitle); Spacer(); accessory }
-                content
+                HStack {
+                    if collapseKey != nil {
+                        Button { toggle() } label: {
+                            HStack(spacing: Theme.Spacing.xs) {
+                                Image(systemName: "chevron.right").rotationEffect(.degrees(isCollapsed ? 0 : 90)).font(.caption.weight(.semibold))
+                                Text(title).font(.egSectionTitle)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("\(title), \(isCollapsed ? "collapsed" : "expanded")")
+                    } else {
+                        Text(title).font(.egSectionTitle)
+                    }
+                    Spacer()
+                    accessory
+                }
+                if !isCollapsed { content }
             }
         }
+        .onAppear { if let collapseKey { isCollapsed = UserDefaults.standard.bool(forKey: collapseKey) } }
+    }
+
+    private func toggle() {
+        isCollapsed.toggle()
+        if let collapseKey { UserDefaults.standard.set(isCollapsed, forKey: collapseKey) }
     }
 }
 

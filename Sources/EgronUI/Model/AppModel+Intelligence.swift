@@ -291,7 +291,10 @@ extension AppModel {
             "Bytes: sent \(c.bytesSent), received \(c.bytesReceived)",
         ]
         if let geo = c.endpoint.geo, !geo.isLocal { lines.append("Where: \(geo.city.isEmpty ? geo.country : geo.city), \(geo.country)") }
-        if let verdict = threatVerdicts[c.endpoint.ip] {
+        let answers = reputationFacts(forIP: c.endpoint.ip)
+        if !answers.isEmpty {
+            lines.append(answers)
+        } else if let verdict = threatVerdicts[c.endpoint.ip] {
             lines.append("Reputation (\(verdict.provider.title)): \(verdict.status.rawValue), \(verdict.detail)")
         }
         return lines.joined(separator: "\n")

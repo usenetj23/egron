@@ -146,4 +146,17 @@ struct AuditPrivacyTests {
         #expect(score.score < 100)
         #expect(score.factors.contains { $0.bad && $0.text.contains("doubleclick") || $0.text.contains("1 ad/tracking") })
     }
+
+    @Test("Each bad factor says how it is computed, names examples and points to where to look")
+    func privacyFactorsExplainThemselves() throws {
+        let now = Date()
+        let tracker = makeConnection(host: "ads.doubleclick.net", sent: 5_000, received: 5_000,
+                                     first: now.addingTimeInterval(-60), last: now)
+        let score = PrivacyScoreEngine.evaluate(connections: [tracker], alerts: [])
+        let factor = try #require(score.factors.first { $0.source == .trackers && $0.bad })
+        #expect(factor.rule.contains("4 points per tracking host"))
+        #expect(factor.examples.contains("ads.doubleclick.net"))
+        #expect(score.factors.filter(\.bad).allSatisfy { $0.source != nil && !$0.rule.isEmpty })
+    }
 }
+

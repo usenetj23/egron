@@ -274,10 +274,6 @@ struct TrafficGraphCard: View {
         SectionCard("Traffic Graph", accessory: { toolbar }) {
             VStack(alignment: .leading, spacing: Theme.Spacing.m) {
                 graph
-                if let id = selectedID, let node = visibleNodes.first(where: { $0.id == id }) {
-                    Divider()
-                    TrafficGraphNodeCard(node: node)
-                }
             }
         }
     }
@@ -569,79 +565,6 @@ struct TrafficGraphCanvas: View {
             let text = infoByID[id]?.label ?? id
             let label = id == TrafficGraphCard.localID ? "This Mac" : (text.count > 26 ? String(text.prefix(24)) + "…" : text)
             gc.draw(driver.labelImage(label, lan: placement.item.lane == .lan, dark: dark), at: CGPoint(x: p.x, y: p.y + r + 9))
-        }
-    }
-}
-
-/// The details of the node under the cursor: who talks to whom, how much, and
-/// the two opt-in intelligence buttons.
-struct TrafficGraphNodeCard: View {
-    let node: TrafficGraphNode
-    @Environment(AppModel.self) private var model
-
-    private var verdict: ThreatIntelVerdict? {
-        node.ips.lazy.compactMap { model.threatVerdict(forIP: $0) }.first { $0.isBad }
-            ?? node.ips.lazy.compactMap { model.threatVerdict(forIP: $0) }.first
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Theme.Spacing.s) {
-            HStack(spacing: Theme.Spacing.s) {
-                Text(node.label).font(.callout.weight(.semibold)).textSelection(.enabled)
-                if node.isLAN { TagLabel("LAN", tone: .info) }
-                if let verdict {
-                    TagLabel("\(verdict.provider.title): \(verdict.status.rawValue)",
-                             tone: verdict.status == .malicious ? .danger : verdict.status == .suspicious ? .warning : .success)
-                }
-                Spacer()
-            }
-            Text("\(Formatting.count(node.allowed)) allowed, \(Formatting.count(node.denied)) blocked, \(Formatting.bytes(node.bytes))")
-                .font(.caption).foregroundStyle(.secondary).tabularNumbers()
-            HStack(spacing: Theme.Spacing.m) {
-                if let location = node.location {
-                    Label(location, systemImage: "globe").font(.caption).foregroundStyle(.secondary)
-                }
-                if !node.ips.isEmpty {
-                    Text(node.ips.prefix(3).joined(separator: ", "))
-                        .font(.egMonoSmall).foregroundStyle(.secondary).textSelection(.enabled)
-                }
-            }
-            Text("First seen \(Formatting.relativeTime(from: node.firstSeen)), last \(Formatting.relativeTime(from: node.lastSeen))")
-                .font(.caption).foregroundStyle(.secondary)
-            if !node.apps.isEmpty {
-                Text(node.apps.prefix(6).joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(2)
-            }
-            if !node.isLAN {
-                HStack(spacing: Theme.Spacing.s) {
-                    Button("Block", systemImage: "minus.circle") { model.blockGraphHost(node.id, ips: node.ips) }
-                        .controlSize(.small)
-                        .tint(Theme.denied)
-                        .help("Deny every app from reaching \(node.id)")
-                    Button("Monitor", systemImage: "magnifyingglass") { model.navigate(to: .networkMonitor, search: node.id) }
-                        .controlSize(.small)
-                        .help("Open these connections in the Network Monitor")
-                }
-            }
-            if model.settings.threatIntelProvider != .none, !node.isLAN {
-                Button("Check reputation") { node.ips.forEach { model.refreshThreatVerdict(forIP: $0) } }
-                    .controlSize(.small)
-            }
-            if model.aiConfigured, let host = model.connectionForGraphHost(node.id) {
-                explainRow(id: node.id, connection: host)
-            }
-        }
-    }
-
-    @ViewBuilder private func explainRow(id: String, connection: Connection) -> some View {
-        if model.aiBusy(for: id) {
-            HStack(spacing: Theme.Spacing.s) { ProgressView().controlSize(.small); Text("Asking the model…").font(.caption).foregroundStyle(.secondary) }
-        } else if let text = model.aiExplanation(for: id) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(text).font(.callout).fixedSize(horizontal: false, vertical: true)
-                Button("Ask again") { model.clearAIExplanation(for: id); model.askAIAbout(connection: connection, id: id) }.controlSize(.small)
-            }
-        } else {
-            Button("Explain this connection with AI") { model.askAIAbout(connection: connection, id: id) }.controlSize(.small)
         }
     }
 }

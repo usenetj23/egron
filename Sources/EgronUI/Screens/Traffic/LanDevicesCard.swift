@@ -38,6 +38,7 @@ struct LanDevicesCard: View {
                 }
             }
         }
+        .collapsible()
     }
 
     private func row(_ device: LanDevice) -> some View {

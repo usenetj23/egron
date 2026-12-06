@@ -14,6 +14,12 @@ struct TrafficScreen: View {
         var id: String { rawValue }
     }
 
+    /// The graph node picked in the graph, shown in the inspector.
+    private var graphInspectorNode: TrafficGraphNode? {
+        guard viewMode == .graph, let id = selectedGraphNode else { return nil }
+        return graphNodes.first { $0.id == id }
+    }
+
     private var report: TrafficReport { model.trafficReport(range: range, appID: appID) }
     /// The filter menu lists every app with history in this range, even while one app is selected.
     private var appChoices: [AppIdentity] { model.trafficApplications(range: range) }
@@ -34,6 +40,12 @@ struct TrafficScreen: View {
             .navigationTitle(Route.traffic.title)
             .navigationSubtitle("\(range.title), \(appName ?? "all apps")")
             .toolbar { toolbar }
+            .inspector(isPresented: Binding(get: { graphInspectorNode != nil }, set: { if !$0 { selectedGraphNode = nil } })) {
+                if let node = graphInspectorNode {
+                    GraphNodeInspector(node: node) { selectedGraphNode = nil }
+                        .inspectorColumnWidth(min: 280, ideal: 320, max: 400)
+                }
+            }
             .confirmationDialog("Clear traffic history?", isPresented: $confirmClear, titleVisibility: .visible) {
                 Button("Clear History", role: .destructive) { model.clearHistory() }
                 Button("Cancel", role: .cancel) {}
@@ -51,8 +63,7 @@ struct TrafficScreen: View {
         } else if viewMode == .graph {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.l) {
-                    if let score = model.privacyScore { PrivacyScoreCard(score: score) }
-                    LanDevicesCard()
+                    InsightCards(score: model.privacyScore)
                     TrafficGraphCard(nodes: graphNodes, selectedID: $selectedGraphNode)
                 }
                 .padding(Theme.Spacing.screen)
@@ -61,8 +72,7 @@ struct TrafficScreen: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: Theme.Spacing.l) {
                     TrafficStatTiles(totals: report.totals, scope: appName ?? "all apps")
-                    if let score = model.privacyScore { PrivacyScoreCard(score: score) }
-                    LanDevicesCard()
+                    InsightCards(score: model.privacyScore)
                     TrafficChartCard(data: TrafficChartData(range: range, samples: report.samples), title: "Data over Time")
                     panels(report)
                     TopTransferCards(apps: model.allApplicationTraffic(range: range, appID: appID),
@@ -178,8 +188,33 @@ struct TrafficScreen: View {
     }
 }
 
+/// The privacy score and the LAN devices, side by side when the window is wide enough.
+private struct InsightCards: View {
+    let score: PrivacyScore?
+    @State private var width: CGFloat = 1_000
+
+    var body: some View {
+        Group {
+            if width >= 900, let score {
+                HStack(alignment: .top, spacing: Theme.Spacing.l) {
+                    PrivacyScoreCard(score: score).frame(maxWidth: .infinity)
+                    LanDevicesCard().frame(maxWidth: .infinity)
+                }
+            } else {
+                VStack(alignment: .leading, spacing: Theme.Spacing.l) {
+                    if let score { PrivacyScoreCard(score: score) }
+                    LanDevicesCard()
+                }
+            }
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+    }
+}
+
 private struct PrivacyScoreCard: View {
+    @Environment(AppModel.self) private var model
     let score: PrivacyScore
+    @State private var open: Set<Int> = []
 
     private var color: Color {
         score.score >= 80 ? Theme.allowed : score.score >= 60 ? Theme.allowed.opacity(0.7)
@@ -202,21 +237,62 @@ private struct PrivacyScoreCard: View {
                         .font(.callout).foregroundStyle(.secondary)
                 } else {
                     VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
-                        ForEach(Array(score.factors.enumerated()), id: \.offset) { _, factor in
-                            HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
-                                Image(systemName: factor.bad ? "minus.circle.fill" : "plus.circle.fill")
-                                    .foregroundStyle(factor.bad ? Theme.attention : Theme.allowed)
-                                Text(factor.text).font(.callout).fixedSize(horizontal: false, vertical: true)
-                                if factor.penalty > 0 {
-                                    Text("−\(factor.penalty)").font(.caption).foregroundStyle(.secondary).tabularNumbers()
-                                }
-                            }
+                        ForEach(Array(score.factors.enumerated()), id: \.offset) { index, factor in
+                            factorRow(factor, index: index)
                         }
                     }
                 }
                 Text("Computed locally from your last 24 hours of connections. Nothing is sent anywhere.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+        }
+        .collapsible()
+    }
+
+    @ViewBuilder private func factorRow(_ factor: PrivacyScore.Factor, index: Int) -> some View {
+        let isOpen = open.contains(index)
+        VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+            Button {
+                if isOpen { open.remove(index) } else { open.insert(index) }
+            } label: {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.Spacing.s) {
+                    Image(systemName: factor.bad ? "minus.circle.fill" : "plus.circle.fill")
+                        .foregroundStyle(factor.bad ? Theme.attention : Theme.allowed)
+                    Text(factor.text).font(.callout).fixedSize(horizontal: false, vertical: true)
+                    if factor.penalty > 0 {
+                        Text("\u{2212}\(factor.penalty)").font(.caption).foregroundStyle(.secondary).tabularNumbers()
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.right").font(.caption2.weight(.semibold)).foregroundStyle(.tertiary)
+                        .rotationEffect(.degrees(isOpen ? 90 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(factor.text), \(isOpen ? "expanded" : "collapsed")")
+            if isOpen {
+                VStack(alignment: .leading, spacing: Theme.Spacing.xs) {
+                    if !factor.rule.isEmpty { Text(factor.rule).font(.caption).foregroundStyle(.secondary) }
+                    ForEach(factor.examples, id: \.self) { example in
+                        Text(example).font(.caption.monospaced()).foregroundStyle(.secondary).lineLimit(2).textSelection(.enabled)
+                    }
+                    if let source = factor.source, let target = Self.target(source) {
+                        Button(target.title, systemImage: "arrow.right.circle") { model.navigate(to: target.route) }
+                            .controlSize(.small)
+                    }
+                }
+                .padding(.leading, 22)
+            }
+        }
+    }
+
+    /// The screen that holds the rules and detections behind a factor.
+    static func target(_ source: PrivacyScore.Source) -> (route: Route, title: String)? {
+        switch source {
+        case .trackers: (.trackers, "Show Tracker Rules")
+        case .beaconing, .suspiciousPorts: (.detections, "Show Detections")
+        case .criticalAlerts, .warnings: (.alerts, "Show Alerts")
+        case .encryptedTraffic: (.networkMonitor, "Show Network Monitor")
         }
     }
 }

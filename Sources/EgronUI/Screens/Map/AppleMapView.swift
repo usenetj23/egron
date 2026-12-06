@@ -55,6 +55,8 @@ struct AppleMapView: View {
     @State private var tapped: MapSelection?
     /// Where the pointer is over the map, for the context menu.
     @State private var pointer: CGPoint?
+    /// The visible region after the last camera change, which the mouse wheel zooms from.
+    @State private var visibleRegion: MKCoordinateRegion?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -107,9 +109,16 @@ struct AppleMapView: View {
                     MapScaleView()
                 }
                 .onMapCameraChange(frequency: .onEnd) { context in
+                    // The automatic position fits the marks again whenever they regroup, which undid every zoom.
+                    if visibleRegion == nil { position = .region(context.region) }
+                    visibleRegion = context.region
                     let span = max(context.region.span.longitudeDelta, 1e-4)
                     let scale = geo.size.width / span
                     if abs(scale - pointsPerDegree) / max(pointsPerDegree, 1e-6) > 0.01 { pointsPerDegree = scale }
+                }
+                .overlay {
+                    // A mouse wheel zooms about the pointer; two-finger scrolling is left to the map to pan.
+                    MapScrollCatcher { zoomWithWheel($0, proxy: proxy) }.allowsHitTesting(false)
                 }
                 .onTapGesture { location in
                     tapMap(at: location, proxy: proxy, clusters: clusters, maximum: maximum)
@@ -129,6 +138,25 @@ struct AppleMapView: View {
                 .onChange(of: selection) { _, new in reveal(new) }
             }
         }
+    }
+
+    // MARK: - Zoom
+
+    /// Zooms the region so the place under the pointer stays under it.
+    private func zoomWithWheel(_ event: MapScrollEvent, proxy: MapProxy) -> Bool {
+        guard !event.isPrecise || event.commandHeld, let region = visibleRegion,
+              let under = proxy.convert(event.location, from: .local) else { return false }
+        let factor = min(max(exp(-event.delta.height * (event.isPrecise ? 0.01 : 0.12)), 0.2), 5)
+        let latitudeDelta = min(max(region.span.latitudeDelta * factor, 0.0005), 150)
+        let longitudeDelta = min(max(region.span.longitudeDelta * factor, 0.0005), 360)
+        let ratio = latitudeDelta / region.span.latitudeDelta
+        let centre = CLLocationCoordinate2D(
+            latitude: min(max(under.latitude + (region.center.latitude - under.latitude) * ratio, -80), 80),
+            longitude: under.longitude + (region.center.longitude - under.longitude) * ratio)
+        let target = MKCoordinateRegion(center: centre, span: MKCoordinateSpan(latitudeDelta: latitudeDelta, longitudeDelta: longitudeDelta))
+        visibleRegion = target
+        position = .region(target)
+        return true
     }
 
     // MARK: - Places
