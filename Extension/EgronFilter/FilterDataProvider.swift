@@ -69,6 +69,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
 
     override func startFilter(completionHandler: @escaping (Error?) -> Void) {
         Self.active.withLockUnchecked { $0 = self }
+        log.info("rule engine: \(RuleEngine.implementation, privacy: .public)")
         if var saved = Self.loadConfiguration() {
             // A pause until restart ends with the boot it began in; a timed one ends on its own.
             if let pause = saved.pause, !pause.isCurrent(at: Date()) { saved.pause = nil }

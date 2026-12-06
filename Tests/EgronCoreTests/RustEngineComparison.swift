@@ -3,195 +3,10 @@ import Foundation
 import Testing
 @testable import EgronCore
 
-/// The Rust port of the rule engine (`rust/egron-engine`) against `RuleEngine`: the same decisions, and the same timing.
-/// Off unless `EGRON_RUST_DYLIB` names `libegron_engine.dylib`. For the timings build release:
+/// The Rust engine (`rust/egron-engine`) against the Swift one: the same verdicts, reasons included, and the same timing,
+/// memory and energy. Off unless `EGRON_RUST_DYLIB` names `libegron_engine.dylib`. For the timings build release:
 /// `EGRON_RUST_DYLIB=$PWD/rust/egron-engine/target/release/libegron_engine.dylib swift test -c release -Xswiftc -enable-testing --filter RustEngineComparison`
 private let rustLibrary = ProcessInfo.processInfo.environment["EGRON_RUST_DYLIB"]
-
-// MARK: Bridge
-
-private struct RustLibrary {
-    typealias EngineNew = @convention(c) (UnsafePointer<UInt8>, Int) -> OpaquePointer?
-    typealias Free = @convention(c) (OpaquePointer?) -> Void
-    typealias Evaluate = @convention(c) (OpaquePointer, OpaquePointer, Double, UnsafeMutableRawPointer) -> Void
-    let engineNew: EngineNew, engineFree: Free, requestNew: EngineNew, requestFree: Free, evaluate: Evaluate
-
-    init?(path: String) {
-        guard let handle = dlopen(path, RTLD_NOW) else { return nil }
-        func symbol<T>(_ name: String, as _: T.Type) -> T { unsafeBitCast(dlsym(handle, name)!, to: T.self) }
-        engineNew = symbol("ee_engine_new", as: EngineNew.self); engineFree = symbol("ee_engine_free", as: Free.self)
-        requestNew = symbol("ee_request_new", as: EngineNew.self); requestFree = symbol("ee_request_free", as: Free.self)
-        evaluate = symbol("ee_evaluate", as: Evaluate.self)
-    }
-}
-
-private struct AppRefJ: Encodable {
-    var bundleId: String?, teamId: String?, path: String?, byPath: Bool, pinnedHash: String?
-    init(_ r: AppRef) { bundleId = r.bundleID; teamId = r.teamID; path = r.path; byPath = r.identifyBy == .path; pinnedHash = r.pinnedHash }
-}
-
-private struct MatcherJ: Encodable {
-    var kind: String, value: String? = nil, a: UInt16 = 0, b: UInt16 = 0, app: AppRefJ? = nil, codes: [String] = []
-
-    static func app(_ m: AppMatcher) -> MatcherJ {
-        switch m {
-        case .any: MatcherJ(kind: "any")
-        case .app(let r): MatcherJ(kind: "app", app: AppRefJ(r))
-        case .group(let id): MatcherJ(kind: "group", value: id.uuidString)
-        case .appleServices: MatcherJ(kind: "appleServices")
-        }
-    }
-    static func server(_ m: ServerMatcher) -> MatcherJ {
-        switch m {
-        case .any: MatcherJ(kind: "any")
-        case .host(let h): MatcherJ(kind: "host", value: h)
-        case .domain(let d): MatcherJ(kind: "domain", value: d)
-        case .cidr(let c): MatcherJ(kind: "cidr", value: c.description)
-        case .group(let id): MatcherJ(kind: "group", value: id.uuidString)
-        }
-    }
-    static func port(_ m: PortMatcher) -> MatcherJ {
-        switch m {
-        case .any: MatcherJ(kind: "any")
-        case .single(let p): MatcherJ(kind: "single", a: p)
-        case .range(let a, let b): MatcherJ(kind: "range", a: a, b: b)
-        case .group: MatcherJ(kind: "group")
-        }
-    }
-    static func interface(_ m: InterfaceMatcher) -> MatcherJ {
-        switch m {
-        case .any: MatcherJ(kind: "any")
-        case .kind(let k): MatcherJ(kind: "kind", value: k.rawValue)
-        case .named(let n): MatcherJ(kind: "named", value: n)
-        }
-    }
-    static func geo(_ m: GeoMatcher) -> MatcherJ {
-        switch m {
-        case .any: MatcherJ(kind: "any")
-        case .countries(let l): MatcherJ(kind: "countries", codes: l)
-        case .except(let l): MatcherJ(kind: "except", codes: l)
-        }
-    }
-}
-
-private struct RuleJ: Encodable {
-    var id: String, action: String, app: MatcherJ, server: MatcherJ, port: MatcherJ, transport: String, direction: String
-    var interface: MatcherJ, geo: MatcherJ, enabled: Bool, createdAt: Double, until: Double?, groupId: String, priority: Bool
-    init(_ r: Rule) {
-        id = r.id.uuidString; action = r.action.rawValue; app = .app(r.condition.app); server = .server(r.condition.server)
-        port = .port(r.condition.port); transport = r.condition.transport.rawValue; direction = r.condition.direction.rawValue
-        interface = .interface(r.condition.interface); geo = .geo(r.condition.geo); enabled = r.isEnabled
-        createdAt = r.createdAt.timeIntervalSince1970
-        if case .until(let d) = r.lifetime { until = d.timeIntervalSince1970 }
-        groupId = r.groupID.uuidString; priority = r.isPriority
-    }
-}
-
-private struct ConfigJ: Encodable {
-    struct Group: Encodable { var id: String, enabled: Bool }
-    struct List: Encodable { struct Entry: Encodable { var kind: String, value: String }
-        var id: String, enabled: Bool, browsersOnly: Bool, entries: [Entry] }
-    struct AppGroupJ: Encodable { var id: String, members: [AppRefJ] }
-    struct HostGroupJ: Encodable { var id: String, matchers: [MatcherJ] }
-    struct ProfileJ: Encodable { var enabledGroupIds: [String], enabledBlocklistIds: [String], incomingDeny: Bool }
-    struct PauseJ: Encodable { var until: Double? }
-    var rules: [RuleJ], groups: [Group], blocklists: [List], appGroups: [AppGroupJ], profile: ProfileJ?, mode: String
-    var filterEnabled: Bool, allowIncomingFromLocalNetwork: Bool, pause: PauseJ?, lockdown: Bool, monitorOnly: Bool
-    var order: [String]?, hostGroups: [HostGroupJ]
-
-    init(_ engine: RuleEngine) {
-        let c = engine.configuration   // port groups already read as one rule per entry
-        rules = c.rules.map(RuleJ.init)
-        groups = c.groups.map { Group(id: $0.id.uuidString, enabled: $0.isEnabled) }
-        blocklists = c.blocklists.map { l in
-            List(id: l.id.uuidString, enabled: l.isEnabled, browsersOnly: l.scope == .browsersOnly,
-                 entries: l.entries.map { .init(kind: $0.kind.rawValue, value: $0.value) })
-        }
-        appGroups = c.appGroups.map { AppGroupJ(id: $0.id.uuidString, members: $0.members.map(AppRefJ.init)) }
-        profile = c.profile.map { ProfileJ(enabledGroupIds: $0.enabledGroupIDs.map(\.uuidString),
-                                           enabledBlocklistIds: $0.enabledBlocklistIDs.map(\.uuidString), incomingDeny: $0.incomingDefault == .deny) }
-        mode = c.mode.rawValue; filterEnabled = c.filterEnabled; allowIncomingFromLocalNetwork = c.allowIncomingFromLocalNetwork
-        pause = c.pause.map { PauseJ(until: $0.until?.timeIntervalSince1970) }
-        lockdown = c.lockdown; monitorOnly = c.monitorOnly; order = c.order?.map(\.uuidString)
-        hostGroups = c.hostGroups.map { HostGroupJ(id: $0.id.uuidString, matchers: $0.matchers.map(MatcherJ.server)) }
-    }
-}
-
-private struct RequestJ: Encodable {
-    var name: String, bundleId: String?, helperBundleId: String?, containerBundleId: String?, path: String, signing: String
-    var teamId: String?, cdhash: String?, host: String?, ip: String?, port: UInt16, transport: String, direction: String
-    var interfaceKind: String, interfaceName: String, onLocalSubnet: Bool, localPort: UInt16?, country: String?
-    init(_ r: ConnectionRequest, country: String?) {
-        name = r.app.name; bundleId = r.app.bundleID; helperBundleId = r.app.helperBundleID; containerBundleId = r.app.containerBundleID
-        path = r.app.path; signing = r.app.signing.kind.rawValue; teamId = r.app.signing.teamID; cdhash = r.app.signing.cdhash
-        host = r.host; ip = r.ip; port = r.port; transport = r.transport.rawValue; direction = r.direction.rawValue
-        interfaceKind = r.interface.kind.rawValue; interfaceName = r.interface.name; onLocalSubnet = r.onLocalSubnet
-        localPort = r.localPort; self.country = country
-    }
-}
-
-private final class RustEngine {
-    let lib: RustLibrary
-    let handle: OpaquePointer
-    let buffer = UnsafeMutableRawPointer.allocate(byteCount: 64, alignment: 8)
-
-    init?(_ lib: RustLibrary, _ engine: RuleEngine, loadTime: inout Duration) throws {
-        self.lib = lib
-        let data = try JSONEncoder().encode(ConfigJ(engine))
-        var made: OpaquePointer?
-        loadTime = try ContinuousClock().measure {
-            made = data.withUnsafeBytes { lib.engineNew($0.bindMemory(to: UInt8.self).baseAddress!, data.count) }
-        }
-        guard let made else { return nil }
-        handle = made
-    }
-    deinit { lib.engineFree(handle); buffer.deallocate() }
-
-    func prepare(_ r: ConnectionRequest, country: String?) throws -> OpaquePointer {
-        let data = try JSONEncoder().encode(RequestJ(r, country: country))
-        return data.withUnsafeBytes { lib.requestNew($0.bindMemory(to: UInt8.self).baseAddress!, data.count)! }
-    }
-
-    func run(_ request: OpaquePointer, now: Date) { lib.evaluate(handle, request, now.timeIntervalSince1970, buffer) }
-
-    /// The last decision as text comparable with `describe(_ verdict:)`.
-    var described: String {
-        let action = ["allow", "deny", "ask", "pass"][Int(buffer.load(as: UInt8.self))]
-        let source = buffer.load(fromByteOffset: 1, as: UInt8.self)
-        let mode = ["alert", "silentAllow", "silentDeny"][Int(buffer.load(fromByteOffset: 2, as: UInt8.self))]
-        func uuid(_ offset: Int) -> UUID { UUID(uuid: buffer.loadUnaligned(fromByteOffset: offset, as: uuid_t.self)) }
-        let text: String
-        switch source {
-        case 0: text = "rule \(uuid(3))"
-        case 1: text = "blocklist \(uuid(19)) \(String(cString: buffer.load(fromByteOffset: 40, as: UnsafePointer<CChar>.self)))"
-        case 2: text = "mode \(mode)"
-        case 3: text = "incomingDefault"
-        case 4: text = "filterDisabled"
-        case 5: text = "systemEssential"
-        case 6: text = "localNetworkIncoming"
-        case 7: text = "paused"
-        default: text = "lockdown"
-        }
-        return "\(action) \(text)"
-    }
-}
-
-private func describe(_ v: Verdict) -> String {
-    let text: String
-    switch v.source {
-    case .rule(let id): text = "rule \(id)"
-    case .blocklist(let id, let entry): text = "blocklist \(id) \(entry)"
-    case .modeDefault(let m): text = "mode \(m.rawValue)"
-    case .incomingDefault: text = "incomingDefault"
-    case .oneTimeDecision: text = "oneTimeDecision"
-    case .filterDisabled: text = "filterDisabled"
-    case .systemEssential: text = "systemEssential"
-    case .localNetworkIncoming: text = "localNetworkIncoming"
-    case .paused: text = "paused"
-    case .lockdown: text = "lockdown"
-    }
-    return "\(v.action.rawValue) \(text)"
-}
 
 private func country(of ip: String) -> String? {
     guard let last = ip.split(separator: ".").last, let n = Int(last) else { return nil }
@@ -255,7 +70,7 @@ private enum World {
         }
     }
 
-    static func world(seed: UInt64) -> (RuleEngine, [Rule]) {
+    static func world(seed: UInt64) -> (RuleEngine.Configuration, [Rule]) {
         var rng = Seeded(state: seed)
         let groups = [RuleGroup(id: rng.uuid(), name: "A"), RuleGroup(id: rng.uuid(), name: "B"), RuleGroup(id: rng.uuid(), name: "Off", isEnabled: false)]
         let hostGroups = [HostGroup(id: rng.uuid(), name: "H", entries: ["example.org", "*.slack.com", "10.0.0.0/8", "198.51.100.1-9"]),
@@ -306,7 +121,7 @@ private enum World {
             filterEnabled: !rng.chance(3), allowIncomingFromLocalNetwork: !rng.chance(20),
             pause: rng.chance(8) ? FilterPause(until: rng.chance(50) ? nil : t0.addingTimeInterval(rng.chance(50) ? -5 : 5), bootTime: t0) : nil,
             lockdown: rng.chance(8), monitorOnly: rng.chance(10), order: order, hostGroups: hostGroups, portGroups: portGroups)
-        return (RuleEngine(config, countryLookup: country(of:)), rules)
+        return (config, rules)
     }
 
     static func requests(seed: UInt64, count: Int) -> [ConnectionRequest] {
@@ -324,57 +139,68 @@ private enum World {
 
 // MARK: Tests
 
+private func footprintMB() -> Double {
+    var info = task_vm_info_data_t()
+    var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+    let status = withUnsafeMutablePointer(to: &info) {
+        $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+    }
+    return status == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
+}
+
+/// What the process has used so far, as the kernel counts it: instructions, cycles and energy (nanojoules).
+private struct Usage {
+    var instructions: UInt64, cycles: UInt64, energy: UInt64, user: UInt64
+    static func now() -> Usage {
+        var info = rusage_info_v6()
+        _ = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V6, $0) }
+        }
+        return Usage(instructions: info.ri_instructions, cycles: info.ri_cycles, energy: info.ri_energy_nj, user: info.ri_user_time)
+    }
+    static func - (l: Usage, r: Usage) -> Usage { Usage(instructions: l.instructions - r.instructions, cycles: l.cycles - r.cycles, energy: l.energy - r.energy, user: l.user - r.user) }
+}
+
 @Suite("Rust rule engine", .enabled(if: rustLibrary != nil), .serialized) struct RustEngineComparison {
     @Test func theRustEngineDecidesAsTheSwiftEngineDoes() throws {
-        let path = try #require(rustLibrary)
-        let lib = try #require(RustLibrary(path: path))
         var compared = 0, differences: [String] = []
         for seed in 1...300 as ClosedRange<UInt64> {
-            let (engine, _) = World.world(seed: seed)
-            var load = Duration.zero
-            let made = try RustEngine(lib, engine, loadTime: &load)
-            let rust = try #require(made)
+            let (config, _) = World.world(seed: seed)
+            let swift = RuleEngine(config, countryLookup: country(of:), useRust: false)
+            let rust = RuleEngine(config, countryLookup: country(of:), useRust: true)
+            try #require(rust.rust != nil)
             for request in World.requests(seed: seed, count: 150) {
-                let prepared = try rust.prepare(request, country: request.ip.flatMap(country(of:)))
-                defer { lib.requestFree(prepared) }
-                rust.run(prepared, now: World.t0)
-                let swift = describe(engine.evaluate(request, now: World.t0)), other = rust.described
+                let a = swift.evaluate(request, now: World.t0), b = rust.evaluate(request, now: World.t0)
                 compared += 1
-                if swift != other && differences.count < 8 {
-                    differences.append("seed \(seed): \(request.app.name) \(request.host ?? "-") \(request.ip ?? "-"):\(request.port) \(request.transport) \(request.direction)\n  swift \(swift)\n  rust  \(other)")
+                if a != b && differences.count < 8 {
+                    differences.append("seed \(seed): \(request.app.name) \(request.host ?? "-") \(request.ip ?? "-"):\(request.port) \(request.transport) \(request.direction)\n  swift \(a)\n  rust  \(b)")
                 }
+                let extraA = swift.extraRules(for: request, now: World.t0).map(\.id), extraB = rust.extraRules(for: request, now: World.t0).map(\.id)
+                if extraA != extraB && differences.count < 8 { differences.append("seed \(seed): extra rules differ for \(request.app.name) \(request.host ?? "-")") }
             }
         }
-        print("== compared \(compared) decisions, \(differences.count) differences")
+        print("== compared \(compared) verdicts, reasons included, \(differences.count) differences")
         #expect(differences.isEmpty, Comment(rawValue: differences.joined(separator: "\n")))
         #expect(compared == 45_000)
     }
 
     @Test func timing() throws {
-        let path = try #require(rustLibrary)
-        let lib = try #require(RustLibrary(path: path))
         let clock = ContinuousClock()
         func ms(_ d: Duration) -> Double { Double(d.components.seconds) * 1000 + Double(d.components.attoseconds) / 1e15 }
         func scenario(_ label: String, rules: Int, blocklist: Int) throws {
             let config = RuleEngine.Configuration(rules: BenchWorld.rules(rules), groups: [Fx.group], blocklists: blocklist > 0 ? [BenchWorld.blocklist(blocklist)] : [])
-            var swiftEngine: RuleEngine!
-            let swiftBuild = clock.measure { swiftEngine = RuleEngine(config) }
-            var load = Duration.zero
-            var rust: RustEngine!
-            var made: RustEngine?
-            let encode = try clock.measure { made = try RustEngine(lib, swiftEngine, loadTime: &load) }
-            rust = try #require(made)
-            print(String(format: "== %@: %d rules, %d blocklist entries. Swift builds in %.1f ms; Rust: encode+load %.1f ms (Rust side %.1f ms)",
-                         label, rules, blocklist, ms(swiftBuild), ms(encode), ms(load)))
+            var swift: RuleEngine!, rust: RuleEngine!
+            let swiftBuild = clock.measure { swift = RuleEngine(config, useRust: false) }
+            let rustBuild = clock.measure { rust = RuleEngine(config, useRust: true) }
+            print(String(format: "== %@: %d rules, %d blocklist entries. Build: Swift %.1f ms, Rust %.1f ms", label, rules, blocklist, ms(swiftBuild), ms(rustBuild)))
             for (name, request) in BenchWorld.requests {
-                let prepared = try rust.prepare(request, country: nil)
-                defer { lib.requestFree(prepared) }
-                for _ in 0..<2_000 { _ = swiftEngine.evaluate(request, now: Fx.t0); rust.run(prepared, now: Fx.t0) }
+                precondition(swift.evaluate(request, now: Fx.t0) == rust.evaluate(request, now: Fx.t0))
+                for _ in 0..<2_000 { _ = swift.evaluate(request, now: Fx.t0); _ = rust.evaluate(request, now: Fx.t0) }
                 let n = 50_000
                 var sink = 0
-                let swift = clock.measure { for _ in 0..<n { sink &+= swiftEngine.evaluate(request, now: Fx.t0).action == .deny ? 1 : 0 } }
-                let other = clock.measure { for _ in 0..<n { rust.run(prepared, now: Fx.t0); sink &+= Int(rust.buffer.load(as: UInt8.self)) } }
-                let (s, r) = (ms(swift) * 1e6 / Double(n), ms(other) * 1e6 / Double(n))
+                let a = clock.measure { for _ in 0..<n { sink &+= swift.evaluate(request, now: Fx.t0).action == .deny ? 1 : 0 } }
+                let b = clock.measure { for _ in 0..<n { sink &+= rust.evaluate(request, now: Fx.t0).action == .deny ? 1 : 0 } }
+                let (s, r) = (ms(a) * 1e6 / Double(n), ms(b) * 1e6 / Double(n))
                 print(String(format: "   %-28@ Swift %8.0f ns   Rust %8.0f ns   (%.1fx) %d", name as NSString, s, r, s / r, sink))
             }
         }
@@ -383,6 +209,42 @@ private enum World {
         try scenario("very heavy rules", rules: 10_000, blocklist: 0)
         try scenario("typical + 100k blocklist", rules: 198, blocklist: 100_000)
         try scenario("typical + 400k blocklist", rules: 198, blocklist: 400_000)
+    }
+
+    /// The same work in each engine, as the kernel counts it: this is what the battery sees.
+    @Test func cpuAndEnergy() {
+        let config = RuleEngine.Configuration(rules: BenchWorld.rules(198), groups: [Fx.group], blocklists: [BenchWorld.blocklist(400_000)])
+        let requests = BenchWorld.requests.map(\.1)
+        for (label, useRust) in [("Swift", false), ("Rust ", true)] {
+            let engine = RuleEngine(config, useRust: useRust)
+            var sink = 0
+            for _ in 0..<20_000 { for r in requests { sink &+= engine.evaluate(r, now: Fx.t0).action == .deny ? 1 : 0 } }
+            let n = 1_000_000
+            let before = Usage.now()
+            for i in 0..<n { sink &+= engine.evaluate(requests[i & 3], now: Fx.t0).action == .deny ? 1 : 0 }
+            let used = Usage.now() - before
+            print(String(format: "== %@ %d decisions: %.0f instructions, %.0f cycles, %.0f nJ per decision, %.2f s CPU (%d)", label, n,
+                         Double(used.instructions) / Double(n), Double(used.cycles) / Double(n), Double(used.energy) / Double(n), Double(used.user) / 1e9 * (Double(timebase().numer) / Double(timebase().denom)), sink))
+        }
+    }
+
+    private func timebase() -> mach_timebase_info_data_t { var t = mach_timebase_info_data_t(); mach_timebase_info(&t); return t }
+
+    /// What a loaded list costs in memory. Run once per engine, each in its own process, so one does not reuse the other's pages:
+    /// `EGRON_MEMORY_MODE=swift` or `rust`.
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["EGRON_MEMORY_MODE"] != nil)) func memory() {
+        let useRust = ProcessInfo.processInfo.environment["EGRON_MEMORY_MODE"] == "rust"
+        let config = RuleEngine.Configuration(rules: BenchWorld.rules(198), groups: [Fx.group], blocklists: [BenchWorld.blocklist(400_000)])
+        let before = footprintMB()
+        let engine = RuleEngine(config, useRust: useRust)
+        let built = footprintMB()
+        var sink = 0
+        for i in 0..<200_000 { sink &+= engine.evaluate(BenchWorld.requests[i & 3].1, now: Fx.t0).action == .deny ? 1 : 0 }
+        let used = footprintMB()
+        var info = rusage_info_v6()
+        _ = withUnsafeMutablePointer(to: &info) { $0.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(getpid(), RUSAGE_INFO_V6, $0) } }
+        print(String(format: "== %@ 400k entries: entries held by the caller %.0f MB; engine +%.1f MB, +%.1f MB after use; process peak %.0f MB (%d)",
+                     useRust ? "Rust " : "Swift", before, built - before, used - before, Double(info.ri_lifetime_max_phys_footprint) / 1_048_576, sink))
     }
 }
 
@@ -417,4 +279,3 @@ private enum BenchWorld {
         ("CIDR rule matches", Fx.req(Fx.node, host: nil, ip: "10.3.3.9", port: 80)),
     ]
 }
-

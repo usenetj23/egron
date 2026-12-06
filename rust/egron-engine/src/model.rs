@@ -115,18 +115,10 @@ pub struct GroupJ {
 }
 
 #[derive(Deserialize)]
-pub struct EntryJ {
-    pub kind: String,
-    pub value: String,
-}
-
-#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BlocklistJ {
     pub id: String,
-    pub enabled: bool,
     pub browsers_only: bool,
-    pub entries: Vec<EntryJ>,
 }
 
 #[derive(Deserialize)]
@@ -145,7 +137,6 @@ pub struct HostGroupJ {
 #[serde(rename_all = "camelCase")]
 pub struct ProfileJ {
     pub enabled_group_ids: Vec<String>,
-    pub enabled_blocklist_ids: Vec<String>,
     pub incoming_deny: bool,
 }
 
@@ -171,29 +162,6 @@ pub struct ConfigJ {
 #[derive(Deserialize)]
 pub struct PauseJ {
     pub until: Option<f64>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct RequestJ {
-    pub name: String,
-    pub bundle_id: Option<String>,
-    pub helper_bundle_id: Option<String>,
-    pub container_bundle_id: Option<String>,
-    pub path: String,
-    pub signing: String,
-    pub team_id: Option<String>,
-    pub cdhash: Option<String>,
-    pub host: Option<String>,
-    pub ip: Option<String>,
-    pub port: u16,
-    pub transport: String,
-    pub direction: String,
-    pub interface_kind: String,
-    pub interface_name: String,
-    pub on_local_subnet: bool,
-    pub local_port: Option<u16>,
-    pub country: Option<String>,
 }
 
 // MARK: Compiled
@@ -279,7 +247,7 @@ pub enum Direction {
 #[derive(Clone)]
 pub enum InterfaceM {
     Any,
-    Kind(String),
+    Kind(IfaceKind),
     Named(String),
 }
 
@@ -364,7 +332,7 @@ impl Rule {
             _ => return None,
         };
         let interface = match j.interface.kind.as_str() {
-            "kind" => InterfaceM::Kind(j.interface.value.clone()?),
+            "kind" => InterfaceM::Kind(IfaceKind::parse(j.interface.value.as_deref()?)?),
             "named" => InterfaceM::Named(j.interface.value.clone()?),
             _ => InterfaceM::Any,
         };
@@ -426,55 +394,118 @@ pub enum Signing {
     Unsigned,
 }
 
-pub struct Request {
-    pub name: String,
-    pub bundle_id: Option<String>,
-    pub helper_bundle_id: Option<String>,
-    pub container_bundle_id: Option<String>,
-    pub path: String,
-    pub signing: Signing,
-    pub team_id: Option<String>,
-    pub cdhash: Option<String>,
-    pub host: Option<String>,
-    /// Parsed once per decision, as a caller handing over a text address would.
-    pub ip_text: Option<String>,
-    pub port: u16,
-    pub transport: String,
-    pub incoming: bool,
-    pub interface_kind: String,
-    pub interface_name: String,
-    pub on_local_subnet: bool,
-    pub local_port: Option<u16>,
-    pub country: Option<String>,
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Wire {
+    Tcp,
+    Udp,
+    Quic,
+    Icmp,
 }
 
-impl Request {
-    pub fn compile(j: RequestJ) -> Request {
-        Request {
-            name: j.name,
-            bundle_id: j.bundle_id,
-            helper_bundle_id: j.helper_bundle_id,
-            container_bundle_id: j.container_bundle_id,
-            path: j.path,
-            signing: match j.signing.as_str() {
-                "developerID" => Signing::DeveloperId,
-                "appleSystem" => Signing::AppleSystem,
-                "adHoc" => Signing::AdHoc,
-                _ => Signing::Unsigned,
-            },
-            team_id: j.team_id,
-            cdhash: j.cdhash,
-            host: j.host,
-            ip_text: j.ip,
-            port: j.port,
-            transport: j.transport,
-            incoming: j.direction == "incoming",
-            interface_kind: j.interface_kind,
-            interface_name: j.interface_name,
-            on_local_subnet: j.on_local_subnet,
-            local_port: j.local_port,
-            country: j.country,
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum IfaceKind {
+    Wifi,
+    Ethernet,
+    Vpn,
+    Loopback,
+    Other,
+}
+
+impl IfaceKind {
+    pub fn parse(s: &str) -> Option<IfaceKind> {
+        Some(match s {
+            "wifi" => IfaceKind::Wifi,
+            "ethernet" => IfaceKind::Ethernet,
+            "vpn" => IfaceKind::Vpn,
+            "loopback" => IfaceKind::Loopback,
+            "other" => IfaceKind::Other,
+            _ => return None,
+        })
+    }
+}
+
+/// A connection attempt, borrowing its text from the caller's buffer.
+pub struct Request<'a> {
+    pub name: &'a str,
+    pub bundle_id: Option<&'a str>,
+    pub helper_bundle_id: Option<&'a str>,
+    pub container_bundle_id: Option<&'a str>,
+    pub path: &'a str,
+    pub signing: Signing,
+    pub team_id: Option<&'a str>,
+    pub cdhash: Option<&'a str>,
+    pub host: Option<&'a str>,
+    pub ip_text: Option<&'a str>,
+    pub port: u16,
+    pub transport: Wire,
+    pub incoming: bool,
+    pub interface_kind: IfaceKind,
+    pub interface_name: &'a str,
+    pub on_local_subnet: bool,
+    pub local_port: Option<u16>,
+    pub country: Option<&'a str>,
+}
+
+impl<'a> Request<'a> {
+    /// The flat layout the Swift side writes: six flag bytes, two ports, then eleven length-prefixed strings
+    /// (a length of 0xFFFF is "none").
+    pub fn from_bytes(b: &'a [u8]) -> Option<Request<'a>> {
+        if b.len() < 10 {
+            return None;
         }
+        let signing = match b[0] {
+            0 => Signing::DeveloperId,
+            1 => Signing::AppleSystem,
+            2 => Signing::AdHoc,
+            _ => Signing::Unsigned,
+        };
+        let transport = match b[1] {
+            0 => Wire::Tcp,
+            1 => Wire::Udp,
+            2 => Wire::Quic,
+            _ => Wire::Icmp,
+        };
+        let interface_kind = match b[3] {
+            0 => IfaceKind::Wifi,
+            1 => IfaceKind::Ethernet,
+            2 => IfaceKind::Vpn,
+            3 => IfaceKind::Loopback,
+            _ => IfaceKind::Other,
+        };
+        let port = u16::from_le_bytes([b[6], b[7]]);
+        let local = u16::from_le_bytes([b[8], b[9]]);
+        let mut at = 10;
+        let mut next = || -> Option<Option<&'a str>> {
+            let len = u16::from_le_bytes([*b.get(at)?, *b.get(at + 1)?]);
+            at += 2;
+            if len == 0xFFFF {
+                return Some(None);
+            }
+            let end = at + len as usize;
+            let text = std::str::from_utf8(b.get(at..end)?).ok()?;
+            at = end;
+            Some(Some(text))
+        };
+        Some(Request {
+            name: next()??,
+            bundle_id: next()?,
+            helper_bundle_id: next()?,
+            container_bundle_id: next()?,
+            path: next()??,
+            team_id: next()?,
+            cdhash: next()?,
+            host: next()?,
+            ip_text: next()?,
+            interface_name: next()??,
+            country: next()?,
+            signing,
+            transport,
+            incoming: b[2] != 0,
+            interface_kind,
+            on_local_subnet: b[4] != 0,
+            local_port: (b[5] != 0).then_some(local),
+            port,
+        })
     }
 
     pub fn service_port(&self) -> u16 {
@@ -486,7 +517,12 @@ impl Request {
     }
 
     /// quic travels as udp.
-    pub fn wire_transport(&self) -> &str {
-        if self.transport == "quic" { "udp" } else { &self.transport }
+    pub fn wire_is(&self, t: Transport) -> bool {
+        match t {
+            Transport::Any => true,
+            Transport::Tcp => self.transport == Wire::Tcp,
+            Transport::Udp => matches!(self.transport, Wire::Udp | Wire::Quic),
+            Transport::Icmp => self.transport == Wire::Icmp,
+        }
     }
 }

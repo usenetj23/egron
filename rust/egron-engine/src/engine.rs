@@ -4,6 +4,7 @@ use crate::blocklist::{Hit, Index as BlocklistIndex};
 use crate::model::*;
 use crate::net::{domain_matches, normalize, Cidr, Ip};
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Source {
@@ -22,6 +23,10 @@ pub enum Source {
 pub struct Verdict {
     pub action: Action,
     pub source: Source,
+    /// The rule that decided, or in Lockdown the rule that would have; an index into the configuration's rules.
+    pub rule: Option<u32>,
+    /// In monitoring mode, what the decision would have been.
+    pub would: Option<Action>,
 }
 
 #[derive(Clone, Copy)]
@@ -46,7 +51,7 @@ pub struct Engine {
     ranges: Vec<(Cidr, u32)>,
     applications: HashMap<String, Vec<u32>>,
     remainder: Vec<u32>,
-    blocklist: BlocklistIndex,
+    blocklist: Arc<BlocklistIndex>,
     browsers_only: HashMap<Id, bool>,
 }
 
@@ -80,7 +85,7 @@ fn is_apple_service(r: &Request) -> bool {
     if r.signing != Signing::AppleSystem {
         return false;
     }
-    let mut path = r.path.as_str();
+    let mut path = r.path;
     for root in CRYPTEX_ROOTS {
         if let Some(rest) = path.strip_prefix(root) {
             if rest.starts_with('/') {
@@ -103,22 +108,22 @@ fn is_apple_service(r: &Request) -> bool {
 impl AppRef {
     fn matches(&self, r: &Request) -> bool {
         if !self.by_path {
-            let (Some(bundle), Some(app_bundle)) = (&self.bundle_id, &r.bundle_id) else { return false };
-            if !(bundle == app_bundle || r.helper_bundle_id.as_ref() == Some(bundle)) {
+            let (Some(bundle), Some(app_bundle)) = (self.bundle_id.as_deref(), r.bundle_id) else { return false };
+            if !(bundle == app_bundle || r.helper_bundle_id == Some(bundle)) {
                 return false;
             }
             if !matches!(r.signing, Signing::DeveloperId | Signing::AppleSystem) {
                 return false;
             }
-            return match &self.team_id {
-                Some(team) => r.team_id.as_ref() == Some(team),
+            return match self.team_id.as_deref() {
+                Some(team) => r.team_id == Some(team),
                 None => r.signing == Signing::AppleSystem,
             };
         }
-        match &self.path {
-            Some(path) if *path == r.path => match &self.pinned_hash {
+        match self.path.as_deref() {
+            Some(path) if path == r.path => match self.pinned_hash.as_deref() {
                 None => true,
-                Some(hash) => r.cdhash.as_ref() == Some(hash),
+                Some(hash) => r.cdhash == Some(hash),
             },
             _ => false,
         }
@@ -126,17 +131,17 @@ impl AppRef {
 
     /// The reference names the application this tool sits inside. Deny and Ask rules only.
     fn contains_tool_in(&self, r: &Request) -> bool {
-        !self.by_path && self.bundle_id.is_some() && self.bundle_id == r.container_bundle_id
+        !self.by_path && self.bundle_id.is_some() && self.bundle_id.as_deref() == r.container_bundle_id
     }
 }
 
 struct Ctx<'a> {
-    r: &'a Request,
+    r: &'a Request<'a>,
     ip: Option<Ip>,
 }
 
 impl Engine {
-    pub fn new(j: ConfigJ) -> Option<Engine> {
+    pub fn new(j: ConfigJ, blocklist: Option<Arc<BlocklistIndex>>) -> Option<Engine> {
         let profile = j.profile.as_ref();
         let profile_groups: Option<HashSet<Id>> = profile.map(|p| p.enabled_group_ids.iter().map(|s| id(s)).collect());
         let active_groups: HashSet<Id> = j
@@ -160,20 +165,10 @@ impl Engine {
         for g in &j.host_groups {
             host_groups.entry(id(&g.id)).or_insert_with(|| g.matchers.iter().filter_map(ServerM::compile).collect());
         }
-        let profile_blocklists: Option<HashSet<Id>> = profile.map(|p| p.enabled_blocklist_ids.iter().map(|s| id(s)).collect());
-        let mut lists: Vec<&BlocklistJ> = j
-            .blocklists
-            .iter()
-            .filter(|l| l.enabled && profile_blocklists.as_ref().map(|set| set.contains(&id(&l.id))).unwrap_or(true))
-            .collect();
-        if let Some(pos) = &positions {
-            lists.sort_by_key(|l| pos.get(&id(&l.id)).copied().unwrap_or(usize::MAX));
-        }
         let browsers_only = j.blocklists.iter().map(|l| (id(&l.id), l.browsers_only)).fold(HashMap::new(), |mut m, (k, v)| {
             m.entry(k).or_insert(v);
             m
         });
-        let blocklist = BlocklistIndex::new(&lists);
         let all: Vec<Rule> = j.rules.iter().map(Rule::compile).collect::<Option<_>>()?;
         let cfg = Config {
             active_groups,
@@ -197,7 +192,7 @@ impl Engine {
             ranges: vec![],
             applications: HashMap::new(),
             remainder: vec![],
-            blocklist,
+            blocklist: blocklist.unwrap_or_else(|| Arc::new(BlocklistIndex::parse(""))),
             browsers_only,
         };
         e.build_rule_index();
@@ -230,7 +225,7 @@ impl Engine {
     fn candidates(&self, c: &Ctx) -> Vec<u32> {
         let r = c.r;
         let mut positions: Vec<u32> = self.remainder.clone();
-        if let Some(host) = &r.host {
+        if let Some(host) = r.host {
             let name = normalize(host);
             if let Some(v) = self.hosts.get(&*name) {
                 positions.extend_from_slice(v);
@@ -257,7 +252,7 @@ impl Engine {
         }
         if !self.applications.is_empty() {
             let mut keys: Vec<String> = Vec::with_capacity(4);
-            for id in [&r.bundle_id, &r.helper_bundle_id, &r.container_bundle_id].into_iter().flatten() {
+            for id in [r.bundle_id, r.helper_bundle_id, r.container_bundle_id].into_iter().flatten() {
                 let key = format!("b:{id}");
                 if !keys.contains(&key) {
                     keys.push(key);
@@ -277,8 +272,8 @@ impl Engine {
     fn server_matches(&self, server: &ServerM, c: &Ctx) -> bool {
         match server {
             ServerM::Any => true,
-            ServerM::Host(h) => c.r.host.as_deref().map(|r| *normalize(h) == *r).unwrap_or(false),
-            ServerM::Domain(d) => c.r.host.as_deref().map(|r| domain_matches(r, d)).unwrap_or(false),
+            ServerM::Host(h) => c.r.host.map(|r| *normalize(h) == *r).unwrap_or(false),
+            ServerM::Domain(d) => c.r.host.map(|r| domain_matches(r, d)).unwrap_or(false),
             ServerM::Cidr(range) => c.ip.as_ref().map(|ip| range.contains(ip)).unwrap_or(false),
             ServerM::Group(g) => self.cfg.host_groups.get(g).map(|m| m.iter().any(|s| self.server_matches(s, c))).unwrap_or(false),
         }
@@ -291,7 +286,7 @@ impl Engine {
                 if list.is_empty() || c.r.ip_text.is_none() {
                     return false;
                 }
-                let Some(code) = c.r.country.as_ref().map(|s| s.to_uppercase()) else { return false };
+                let Some(code) = c.r.country.map(|s| s.to_uppercase()) else { return false };
                 let contains = list.iter().any(|x| x.to_uppercase() == code);
                 if matches!(geo, GeoM::Countries(_)) { contains } else { !contains }
             }
@@ -321,12 +316,7 @@ impl Engine {
         if !self.server_matches(&rule.server, c) || !self.geo_matches(&rule.geo, c) {
             return false;
         }
-        let transport = match rule.transport {
-            Transport::Any => true,
-            Transport::Tcp => r.wire_transport() == "tcp",
-            Transport::Udp => r.wire_transport() == "udp",
-            Transport::Icmp => r.wire_transport() == "icmp",
-        };
+        let transport = r.wire_is(rule.transport);
         let direction = match rule.direction {
             Direction::Both => true,
             Direction::Incoming => r.incoming,
@@ -335,7 +325,7 @@ impl Engine {
         let interface = match &rule.interface {
             InterfaceM::Any => true,
             InterfaceM::Kind(k) => r.interface_kind == *k,
-            InterfaceM::Named(n) => r.interface_name == *n,
+            InterfaceM::Named(n) => r.interface_name == n.as_str(),
         };
         rule.port.matches(r.service_port()) && transport && direction && interface
     }
@@ -356,7 +346,7 @@ impl Engine {
     }
 
     /// Indices into `all` of the rules that apply, in the configuration's order.
-    fn applicable<'a>(&'a self, c: &'a Ctx, now: f64) -> impl Iterator<Item = usize> + 'a {
+    fn applicable<'a>(&'a self, c: &'a Ctx<'a>, now: f64) -> impl Iterator<Item = usize> + 'a {
         self.candidates(c).into_iter().filter_map(move |p| {
             let index = self.rules[p as usize];
             let rule = &self.all[index];
@@ -398,17 +388,17 @@ impl Engine {
     /// then is its list's scope looked at, as `RuleEngine.strongest` does.
     fn blocklist_hit(&self, c: &Ctx, rank: Option<&HashMap<Id, usize>>) -> Option<Hit> {
         let r = c.r;
-        let host = if r.incoming { None } else { r.host.as_deref() };
+        let host = if r.incoming { None } else { r.host };
         let mut best: Option<Hit> = None;
         let mut browser: Option<bool> = None;
         self.blocklist.visit(host, c.ip, |hit| {
-            if rank.is_some() && self.browsers_only.get(&hit.source.list).copied().unwrap_or(false) && !*browser.get_or_insert_with(|| is_browser(r)) {
+            if rank.is_some() && self.browsers_only.get(&self.blocklist.list_id(hit.source.list)).copied().unwrap_or(false) && !*browser.get_or_insert_with(|| is_browser(r)) {
                 return;
             }
             if let Some(current) = best {
                 match rank {
                     Some(pos) => {
-                        let of = |h: &Hit| pos.get(&h.source.list).copied().unwrap_or(usize::MAX);
+                        let of = |h: &Hit| pos.get(&self.blocklist.list_id(h.source.list)).copied().unwrap_or(usize::MAX);
                         if of(&hit) >= of(&current) {
                             return;
                         }
@@ -438,7 +428,7 @@ impl Engine {
                 best = Some(cand);
             }
         }
-        if let Some(hit) = self.blocklist_hit(c, None).filter(|h| !self.browsers_only.get(&h.source.list).copied().unwrap_or(false) || is_browser(c.r)) {
+        if let Some(hit) = self.blocklist_hit(c, None).filter(|h| !self.browsers_only.get(&self.blocklist.list_id(h.source.list)).copied().unwrap_or(false) || is_browser(c.r)) {
             let cand = Self::blocklist_candidate(hit);
             if best.as_ref().map(|b| self.beats(&cand, b)).unwrap_or(true) {
                 best = Some(cand);
@@ -463,30 +453,31 @@ impl Engine {
             consider(cand, positions.get(&rule.id).copied().unwrap_or(usize::MAX), self);
         }
         if let Some(hit) = self.blocklist_hit(c, Some(positions)) {
-            consider(Self::blocklist_candidate(hit), positions.get(&hit.source.list).copied().unwrap_or(usize::MAX), self);
+            consider(Self::blocklist_candidate(hit), positions.get(&self.blocklist.list_id(hit.source.list)).copied().unwrap_or(usize::MAX), self);
         }
         best.map(|(_, c)| c)
     }
 
     fn is_system_dhcp(r: &Request) -> bool {
-        r.path == "/usr/libexec/configd" && r.signing == Signing::AppleSystem && r.transport == "udp" && (r.port == 67 || r.port == 547)
+        r.path == "/usr/libexec/configd" && r.signing == Signing::AppleSystem && r.transport == Wire::Udp && (r.port == 67 || r.port == 547)
     }
 
-    pub fn evaluate(&self, r: &Request, now: f64) -> Verdict {
+    /// `monitoring` applies the monitoring mode: nothing is blocked, and `would` says what would have been.
+    pub fn evaluate(&self, r: &Request, now: f64, monitoring: bool) -> Verdict {
         let verdict = self.decide(r, now);
-        if self.cfg.monitor_only && !self.cfg.lockdown && verdict.action != Action::Allow {
-            return Verdict { action: Action::Allow, source: verdict.source };
+        if monitoring && self.cfg.monitor_only && !self.cfg.lockdown && verdict.action != Action::Allow {
+            return Verdict { action: Action::Allow, would: Some(verdict.action), ..verdict };
         }
         verdict
     }
 
-    pub fn entry(&self, index: u32) -> &std::ffi::CStr {
-        &self.blocklist.entries[index as usize]
+    pub fn entry(&self, index: u32) -> &str {
+        self.blocklist.entry(index)
     }
 
     fn decide(&self, r: &Request, now: f64) -> Verdict {
         let cfg = &self.cfg;
-        let v = |action, source| Verdict { action, source };
+        let v = |action, source| Verdict { action, source, rule: None, would: None };
         if !cfg.filter_enabled {
             return v(Action::Allow, Source::FilterDisabled);
         }
@@ -498,7 +489,7 @@ impl Engine {
                 return v(Action::Allow, Source::Paused);
             }
         }
-        let c = Ctx { r, ip: r.ip_text.as_deref().and_then(Ip::parse) };
+        let c = Ctx { r, ip: r.ip_text.and_then(Ip::parse) };
         let best = match &cfg.positions {
             Some(p) => self.first(&c, now, p),
             None => self.strongest(&c, now),
@@ -507,13 +498,10 @@ impl Engine {
             return match best.kind {
                 Kind::Rule(i) => {
                     let rule = &self.all[i];
-                    if cfg.lockdown && rule.action != Action::Allow {
-                        v(Action::Deny, Source::Lockdown)
-                    } else {
-                        v(rule.action, Source::Rule(rule.id))
-                    }
+                    let decided = if cfg.lockdown && rule.action != Action::Allow { v(Action::Deny, Source::Lockdown) } else { v(rule.action, Source::Rule(rule.id)) };
+                    Verdict { rule: Some(i as u32), ..decided }
                 }
-                Kind::Blocklist(hit) => v(Action::Deny, Source::Blocklist { list: hit.source.list, entry: hit.source.entry }),
+                Kind::Blocklist(hit) => v(Action::Deny, Source::Blocklist { list: self.blocklist.list_id(hit.source.list), entry: hit.source.entry }),
             };
         }
         if r.incoming {
