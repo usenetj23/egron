@@ -133,6 +133,12 @@ extension AppModel {
                let ledger = try? JSONDecoder().decode(AlertFeedbackLedger.self, from: Data(raw.utf8)) {
                 alertFeedback = ledger
             }
+            if let raw = try await store.setting(StoreKey.detectionPolicies),
+               let policies = try? JSONDecoder().decode([String: DetectionPolicy].self, from: Data(raw.utf8)) {
+                detectionPolicies = policies
+            }
+            if let raw = try await store.setting(StoreKey.handledReactions),
+               let handled = try? JSONDecoder().decode([String: Date].self, from: Data(raw.utf8)) { handledReactions = handled }
             if let raw = try await store.setting(StoreKey.offenseLedger),
                let ledger = try? JSONDecoder().decode(OffenseLedger.self, from: Data(raw.utf8)) {
                 offenseLedger = ledger

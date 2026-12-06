@@ -51,6 +51,12 @@ extension AppModel {
         showCaptures()
     }
 
+    /// Opens the new capture form filled in for one address, any port.
+    func draftCapture(host: String) {
+        captures.draft = CaptureSpec(hosts: .init(values: host))
+        showCaptures()
+    }
+
     /// Opens the Settings scene through AppKit's responder chain instead of
     /// `@Environment(\.openSettings)` (same missing-key trap in menu-bar hosting).
     public func openSettingsWindow() {

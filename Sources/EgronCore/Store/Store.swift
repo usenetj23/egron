@@ -49,6 +49,10 @@ public enum StoreKey {
     public static let volumeBaselines = "volumeBaselines"
     public static let alertFeedback = "alertFeedback"
     public static let offenseLedger = "offenseLedger"
+    /// `DetectionPolicy` by finding kind, as JSON.
+    public static let detectionPolicies = "detectionPolicies"
+    /// Findings a detection policy already acted on, as JSON ids and dates.
+    public static let handledReactions = "handledReactions"
     /// Saved Connection Log filters, as JSON.
     public static let logFilters = "logFilters"
 }

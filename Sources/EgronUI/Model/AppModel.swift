@@ -230,6 +230,8 @@ public final class AppModel {
     /// False-positive marks: a (kind, entity) pair marked
     /// `suppressAfter` times stops surfacing until unmarked in Settings.
     var alertFeedback = AlertFeedbackLedger()
+    var detectionPolicies: [String: DetectionPolicy] = [:]
+    @ObservationIgnored var handledReactions: [String: Date] = [:]
     /// Alert-fatigue snapshot for the current feed, recomputed with it.
     var alertFatigue = AlertFatigue()
     /// Offense history for auto-block escalation tiers. Persisted as JSON.

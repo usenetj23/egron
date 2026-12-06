@@ -79,9 +79,9 @@ extension AppModel {
     }
 
     /// New high/critical security finding. Called when the detector pass appends extras.
-    func notifyThreats(_ alerts: [SecurityAlert]) {
+    func notifyThreats(_ alerts: [SecurityAlert], anySeverity: Bool = false) {
         guard settings.notificationsEnabled, settings.notifyOnThreats else { return }
-        let serious = alerts.filter { $0.severity == .critical }
+        let serious = alerts.filter { anySeverity || $0.severity == .critical }
         guard let first = serious.first else { return }
         let body = serious.count > 1
             ? "\(first.message), and \(serious.count - 1) more finding\(serious.count - 1 == 1 ? "" : "s")."

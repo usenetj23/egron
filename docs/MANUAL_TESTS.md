@@ -54,6 +54,12 @@ installed in `/Applications`, after Diagnostics passes.
 - [ ] A narrower allow rule is reported on the service's row.
 - [ ] Subscribing to Tor exit nodes loads addresses.
 
+## Detections
+
+- [ ] Turning a detection off removes its findings; a priority changes their badge on the Alerts screen.
+- [ ] With Block Host set, a new finding adds one unapproved deny rule; deleting it does not bring it back at once.
+- [ ] Notify and Webhook announce a warning finding once.
+
 ## Connection log
 
 - [ ] Window > Connection Log lists new connections while open; with Live off the list stays still.

@@ -6,10 +6,10 @@ import EgronCore
 extension AppModel {
     /// Deliver newly-confirmed critical alerts to the configured webhook.
     /// Silently does nothing when no URL is configured or the URL is malformed.
-    func dispatchWebhooks(for alerts: [SecurityAlert], now: Date) {
+    func dispatchWebhooks(for alerts: [SecurityAlert], now: Date, anySeverity: Bool = false) {
         let url = settings.webhookURL
         guard WebhookDispatcher.target(for: url) != nil else { return }
-        let criticals = alerts.filter { $0.severity == .critical }
+        let criticals = alerts.filter { anySeverity || $0.severity == .critical }
         guard !criticals.isEmpty else { return }
 
         // Prune dedup entries older than an hour so the dictionary cannot grow

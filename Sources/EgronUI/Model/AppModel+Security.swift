@@ -118,9 +118,12 @@ extension AppModel {
         // False-positive feedback: pairs marked suppressAfter times stop surfacing,
         // notifying, and counting toward auto-lockdown until they are unmarked in Settings.
         result.removeAll { alertFeedback.isSuppressed(kind: $0.kind, entity: $0.entity) }
-        result = SecurityAlert.uniqued(result)
+        // A detection turned off stays off for every detector, one-shot findings included.
+        result.removeAll { kinds.contains($0.kind) }
+        result = applyDetectionPriorities(SecurityAlert.uniqued(result))
         result.sort { ($0.severity, $0.occurredAt, $0.id) > ($1.severity, $1.occurredAt, $1.id) }
         actOnNewCriticals(result, now: now)
+        reactToFindings(result, now: now)
         recordFindings(result, now: now)
         // Publish only when something actually changed. The feed renders hundreds of
         // rows; re-assigning an equal array still invalidates every observer and
