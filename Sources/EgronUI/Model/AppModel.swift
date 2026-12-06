@@ -273,6 +273,10 @@ public final class AppModel {
     public var shodanReports: [String: ShodanReport] = [:]
     public var shodanBusy: Set<String> = []
     public var shodanProblems: [String: String] = [:]
+    /// Tranco popularity lookups made by hand this session, by base domain.
+    public var trancoRanks: [String: TrancoRank] = [:]
+    public var trancoBusy: Set<String> = []
+    public var trancoProblems: [String: String] = [:]
     public var virusTotalProblems: [String: String] = [:]
     /// AI explanations, keyed by the subject id (alert id or host).
     public var aiExplanations: [String: String] = [:]

@@ -65,6 +65,9 @@ private struct ConnectionInspector: View {
                     ForEach(virusTotalTargets(c), id: \.self) { VirusTotalCard(text: $0, connection: c) }
                 }
             }
+            if let host = c.endpoint.host, let domain = AppModel.trancoDomain(of: host) {
+                Section("Popularity") { TrancoCard(domain: domain) }
+            }
             if model.shodanReady, ThreatIntelFetcher.isShareable(c.endpoint.ip) {
                 Section("Shodan") { ShodanCard(ip: c.endpoint.ip) }
             }

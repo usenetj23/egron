@@ -192,3 +192,18 @@ struct ShodanLookupTests {
         #expect(ShodanReport(ip: "203.0.113.9", found: false).summary.contains("no record"))
     }
 }
+
+struct TrancoLookupTests {
+    @Test func readsTheRanksNewestFirst() throws {
+        let json = Data(#"{"ranks":[{"date":"2026-12-04","rank":1500},{"date":"2026-12-05","rank":1234},{"date":"2026-12-03","rank":0}]}"#.utf8)
+        let rank = try #require(ThreatIntelFetcher.trancoRank(json, domain: "example.com"))
+        #expect(rank.latest == 1234 && rank.best == 1234 && rank.days.count == 2)
+        #expect(rank.summary.contains("ranks 1234"))
+    }
+
+    @Test func anEmptyListMeansNotPopularAndABadAnswerIsRefused() {
+        #expect(ThreatIntelFetcher.trancoRank(Data(#"{"ranks":[]}"#.utf8), domain: "x.example")?.isListed == false)
+        #expect(ThreatIntelFetcher.trancoRank(Data("nonsense".utf8), domain: "x.example") == nil)
+        #expect(ThreatIntelFetcher.trancoRank(Data("{}".utf8), domain: "x.example") == nil)
+    }
+}
