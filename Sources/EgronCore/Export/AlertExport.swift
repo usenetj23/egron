@@ -38,15 +38,9 @@ public enum AlertExport {
     private static func iso(_ date: Date) -> String { date.formatted(.iso8601) }
 
     private static func csv(_ alerts: [SecurityAlert]) -> String {
-        func field(_ value: String) -> String {
-            // A leading =, +, - or @ would run as a formula in a spreadsheet; remote hosts choose some of these strings.
-            let safe = value.first.map { "=+-@\t\r".contains($0) } == true ? "'" + value : value
-            guard safe.contains(where: { ",\"\r\n".contains($0) }) else { return safe }
-            return "\"" + safe.replacingOccurrences(of: "\"", with: "\"\"") + "\""
-        }
         let rows = alerts.map { a in
             [iso(a.occurredAt), a.severity.rawValue, a.kind.rawValue, a.entity, a.appNames.joined(separator: "; "), a.message]
-                .map(field).joined(separator: ",")
+                .map(CSV.field).joined(separator: ",")
         }
         return (["time,severity,kind,entity,apps,message"] + rows).joined(separator: "\r\n") + "\r\n"
     }

@@ -42,6 +42,13 @@ installed in `/Applications`, after Diagnostics passes.
 - [ ] A capture on one interface with a port and a host filter records only that traffic.
 - [ ] Repeat opens the form with the same settings. Delete moves the file to the Trash.
 
+## Connection log
+
+- [ ] Window > Connection Log lists new connections while open; with Live off the list stays still.
+- [ ] The range, verdict and search filters narrow the list; a saved filter comes back after a restart.
+- [ ] Block This Destination creates a deny rule; Capture Packets opens the capture form filled in.
+- [ ] Clear History empties the log.
+
 ## Tidy Up and sidebar
 
 - [ ] Review on the Rules screen opens the Tidy Up window; selecting several findings allows turning off or deleting them.

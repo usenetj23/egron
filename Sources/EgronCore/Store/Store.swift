@@ -49,6 +49,8 @@ public enum StoreKey {
     public static let volumeBaselines = "volumeBaselines"
     public static let alertFeedback = "alertFeedback"
     public static let offenseLedger = "offenseLedger"
+    /// Saved Connection Log filters, as JSON.
+    public static let logFilters = "logFilters"
 }
 
 /// SQLite persistence (WAL) under `~/Library/Application Support/Egron/`. All SQL is constant text with bound
@@ -75,6 +77,10 @@ public actor Store {
             "CREATE INDEX connections_last_seen ON connections(last_seen)",
             "CREATE TABLE traffic_buckets (resolution INTEGER NOT NULL, bucket_start INTEGER NOT NULL, app_id TEXT NOT NULL, bytes_in INTEGER NOT NULL, bytes_out INTEGER NOT NULL, connections INTEGER NOT NULL, denied INTEGER NOT NULL, PRIMARY KEY (resolution, bucket_start, app_id)) WITHOUT ROWID",
             "CREATE TABLE apps (id TEXT PRIMARY KEY, json BLOB NOT NULL)",
+        ],
+        [
+            "CREATE TABLE connection_log (seq INTEGER PRIMARY KEY, at REAL NOT NULL, app_id TEXT NOT NULL, app_name TEXT NOT NULL, action TEXT NOT NULL, host TEXT NOT NULL, ip TEXT NOT NULL, port INTEGER NOT NULL, protocol TEXT NOT NULL, direction TEXT NOT NULL, interface TEXT NOT NULL, country TEXT NOT NULL, reason TEXT NOT NULL)",
+            "CREATE INDEX connection_log_at ON connection_log(at)",
         ],
     ]
 
@@ -294,6 +300,7 @@ public actor Store {
         try db.transaction {
             try db.run("DELETE FROM connections")
             try db.run("DELETE FROM traffic_buckets")
+            try db.run("DELETE FROM connection_log")
         }
     }
 
@@ -304,6 +311,43 @@ public actor Store {
             for (res, start) in ledgerCutoffs {
                 try db.run("DELETE FROM traffic_buckets WHERE resolution = ? AND bucket_start < ?", [.int(res.rawValue), .int(start)])
             }
+        }
+        try pruneLog(before: cutoff)
+    }
+
+    // MARK: - Connection log
+
+    public func append(log entries: [LogEntry]) throws {
+        try db.transaction {
+            for e in entries {
+                try db.run("INSERT INTO connection_log (at, app_id, app_name, action, host, ip, port, protocol, direction, interface, country, reason) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                           [.date(e.at), .text(e.appID), .text(e.appName), .text(e.action.rawValue), .text(e.host), .text(e.ip),
+                            .int(Int(e.port)), .text(e.transport.rawValue), .text(e.direction.rawValue), .text(e.interface),
+                            .text(e.country), .text(e.reason)])
+            }
+        }
+    }
+
+    /// Newest first.
+    public func logEntries(_ query: LogQuery, since: Date, limit: Int = 1000, offset: Int = 0) throws -> [LogEntry] {
+        let needle = query.text.trimmingCharacters(in: .whitespaces)
+        let pattern = needle.isEmpty ? nil : "%" + needle.replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "%", with: "\\%").replacingOccurrences(of: "_", with: "\\_") + "%"
+        return try db.query("SELECT seq, at, app_id, app_name, action, host, ip, port, protocol, direction, interface, country, reason FROM connection_log WHERE at >= ?1 AND (?2 IS NULL OR action = ?2) AND (?3 IS NULL OR app_name LIKE ?3 ESCAPE '\\' OR host LIKE ?3 ESCAPE '\\' OR ip LIKE ?3 ESCAPE '\\' OR CAST(port AS TEXT) LIKE ?3 ESCAPE '\\') ORDER BY at DESC, seq DESC LIMIT ?4 OFFSET ?5",
+                            [.date(since), .optionalText(query.action?.rawValue), .optionalText(pattern), .int(limit), .int(offset)]) { row in
+            LogEntry(id: row.int(0), at: row.date(1), appID: row.text(2), appName: row.text(3),
+                     action: RuleAction(rawValue: row.text(4)) ?? .deny, host: row.text(5), ip: row.text(6),
+                     port: UInt16(clamping: row.int(7)), transport: TransportProtocol(rawValue: row.text(8)) ?? .tcp,
+                     direction: TrafficDirection(rawValue: row.text(9)) ?? .outgoing, interface: row.text(10),
+                     country: row.text(11), reason: row.text(12))
+        }
+    }
+
+    /// Drops entries older than `cutoff` and all but the newest `keeping`.
+    public func pruneLog(before cutoff: Date, keeping: Int = LogEntry.maximumKept) throws {
+        try db.transaction {
+            try db.run("DELETE FROM connection_log WHERE at < ?", [.date(cutoff)])
+            try db.run("DELETE FROM connection_log WHERE seq <= (SELECT MAX(seq) FROM connection_log) - ?", [.int(keeping)])
         }
     }
 

@@ -31,6 +31,12 @@ public final class AppModel {
     }
     @ObservationIgnored private var captureCenter: CaptureCenter?
 
+    /// Openings not yet written to the log.
+    @ObservationIgnored var pendingLog: [LogEntry] = []
+    @ObservationIgnored var logFilterWrite: Task<Void, Never>?
+    /// Bumped when entries were written, so an open log refreshes.
+    public internal(set) var logRevision = 0
+
     // MARK: - Filter state
 
     public internal(set) var status: FilterStatus = .unavailable(reason: "Filter extension not installed")
@@ -474,6 +480,7 @@ enum PersistOp: Sendable {
     case profiles([Profile]), deleteProfile(UUID)
     case blocklist(Blocklist, withEntries: Bool), deleteBlocklist(UUID)
     case connections([Connection])
+    case log([LogEntry])
     case traffic([TrafficLedger.Row])
     case apps([AppIdentity])
     case setting(String, String)
@@ -496,6 +503,7 @@ enum PersistOp: Sendable {
         case .blocklist(let b, let withEntries): try await store.save(blocklist: b, replacingEntries: withEntries)
         case .deleteBlocklist(let id): try await store.deleteBlocklist(id: id)
         case .connections(let c): try await store.save(connections: c)
+        case .log(let entries): try await store.append(log: entries)
         case .traffic(let rows): try await store.save(trafficRows: rows)
         case .apps(let a): try await store.saveApps(a)
         case .setting(let k, let v): try await store.setSetting(k, v)
@@ -523,6 +531,11 @@ extension AppModel {
     }
 
     func flushDirtyState() {
+        if !pendingLog.isEmpty {
+            persist(.log(pendingLog))
+            pendingLog.removeAll()
+            logRevision &+= 1
+        }
         if !dirtyFlowIDs.isEmpty {
             persist(.connections(dirtyFlowIDs.compactMap { flows[$0] }))
             dirtyFlowIDs.removeAll()

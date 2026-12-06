@@ -24,6 +24,8 @@ public final class CaptureCenter {
     public private(set) var activeID: UUID?
     /// Shared with other screens, so they can point the window at one capture.
     public var selection: Set<UUID> = []
+    /// A capture another screen suggests; the window opens its form with it.
+    public var draft: CaptureSpec?
     /// Why the list could not be written last time.
     public private(set) var saveError: String?
 

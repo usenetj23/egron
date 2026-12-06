@@ -339,6 +339,7 @@ extension AppModel {
             // Denied connections count too: a "Deny, Until Quit" rule must end as well.
             if let pid = c.pid, untilQuitApps().contains(where: { $0.matches(c.app) }) { watchProcess(pid, of: c.app) }
             flowChanged(c.id, listedAt: listed)
+            pendingLog.append(LogEntry(c))
         case .traffic(let id, let sent, let recv, let at):
             guard var c = flows[id] else { return }
             let listed = c.lastSeen

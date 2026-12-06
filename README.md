@@ -40,6 +40,7 @@ The firewall is free: monitoring, alerts, rules, blocking and tracker protection
 - **Network Monitor**: live connections grouped by app or server, with traffic, state and the matching rule.
 - **Alerts**: in Alert mode, connections no rule covers are held until you allow or deny them (once, for 15 minutes, an hour or a day, until the app quits, or permanently). The prompt shows who operates the network, the host name, a known tracker behind it, a suggestion learned on your Mac from your own rules, and, if you set up a model, its explanation.
 - **Rules**: match by app, app group, host, domain, IP range, port, protocol, direction and interface. Precedence is deterministic: the most specific rule wins. See [docs/RULES.md](docs/RULES.md).
+- **Connection Log**: every connection as it was decided, kept as long as your history (at most 200,000 entries), with filters you can save, details and CSV export (Pro in the official app).
 - **Packet Captures**: record packets with the system's `tcpdump` (macOS asks for an administrator password), filtered by interface, protocol, host and port, and read the conversations and payload signals in Egron. The files stay on your Mac.
 - **Tidy Up**: finds redundant rules, rules that never match, and rules for apps that are no longer installed.
 - **Known Trackers**: a built-in list of analytics, advertising and crash reporting servers, on from the first run.

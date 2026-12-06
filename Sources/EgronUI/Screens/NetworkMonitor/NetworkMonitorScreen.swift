@@ -24,6 +24,10 @@ struct NetworkMonitorScreen: View {
             ToolbarItem(placement: .primaryAction) { MonitorFiltersMenu() }
             ToolbarItem(placement: .primaryAction) { MonitorModeMenu() }
             ToolbarItem(placement: .primaryAction) {
+                Button("Connection Log", systemImage: "list.bullet.rectangle") { model.openWindow(id: AppModel.logWindowID) }
+                    .help("Connection Log")
+            }
+            ToolbarItem(placement: .primaryAction) {
                 Button("Packet Captures", systemImage: "waveform.badge.magnifyingglass") { model.showCaptures() }
                     .help("Packet Captures")
             }

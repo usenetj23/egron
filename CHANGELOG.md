@@ -6,6 +6,9 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **Connection Log window.** Every connection opening with its time, verdict, application, destination and reason,
+  filtered by time, verdict and text, with saved filters, details, blocking from an entry and CSV export (Pro). Open
+  it with Shift Command L. It follows the history retention setting and keeps at most 200,000 entries.
 - **Packet Captures window.** Start a capture with an interface, a time, packet and size limit and a filter by
   protocol, host, port or MAC address, stop it without a second password, and keep every capture and flow export in
   one list with its conversations, payload signals and readable text. Open it with Shift Command P.

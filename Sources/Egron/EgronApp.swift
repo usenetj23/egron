@@ -37,6 +37,12 @@ struct EgronApp: App {
         .defaultSize(width: 1120, height: 760)
         .keyboardShortcut("p", modifiers: [.command, .shift])
 
+        Window("Connection Log", id: AppModel.logWindowID) {
+            LogsView().environment(model)
+        }
+        .defaultSize(width: 1240, height: 760)
+        .keyboardShortcut("l", modifiers: [.command, .shift])
+
         MenuBarExtra(isInserted: Binding(get: { model.settings.showMenuBarIcon }, set: { v in if v != model.settings.showMenuBarIcon { model.updateSettings { $0.showMenuBarIcon = v } } })) {
             MenuBarContent().environment(model)
         } label: {

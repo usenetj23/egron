@@ -48,6 +48,11 @@ public struct CapturesView: View {
         .alert("Could not start the capture", isPresented: Binding(get: { startError != nil }, set: { if !$0 { startError = nil } })) {
             Button("OK") {}
         } message: { Text(startError ?? "") }
+        .onChange(of: center.draft, initial: true) { _, draft in
+            guard let draft else { return }
+            newCapture = draft
+            center.draft = nil
+        }
         .onAppear {
             if center.selection.isEmpty, let first = center.records.first { center.selection = [first.id] }
         }
