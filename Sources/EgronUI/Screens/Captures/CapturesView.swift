@@ -3,7 +3,7 @@ import AppKit
 import UniformTypeIdentifiers
 import EgronCore
 
-/// The Packet Captures window: every capture and exported flow file on top, what is in the chosen one below.
+/// The Packet Captures window: every capture and exported flow file in the sidebar, the chosen one analyzed beside it.
 public struct CapturesView: View {
     @Environment(AppModel.self) private var model
     @State private var newCapture: CaptureSpec?
@@ -19,11 +19,12 @@ public struct CapturesView: View {
 
     public var body: some View {
         @Bindable var center = model.captures
-        VSplitView {
-            table(selection: $center.selection)
-                .frame(minHeight: 160, idealHeight: 260)
+        NavigationSplitView {
+            library(selection: $center.selection)
+                .navigationSplitViewColumnWidth(min: 190, ideal: 240, max: 360)
+        } detail: {
             CaptureDetailView(record: single)
-                .frame(maxWidth: .infinity, minHeight: 220, maxHeight: .infinity)
+                .frame(minWidth: 640, maxWidth: .infinity, minHeight: 420, maxHeight: .infinity)
         }
         .navigationTitle("Packet Captures")
         .navigationSubtitle(subtitle)
@@ -74,58 +75,49 @@ public struct CapturesView: View {
             Button("New Capture…", systemImage: "plus") { newCapture = CaptureSpec() }
                 .disabled(center.activeID != nil)
                 .keyboardShortcut("n", modifiers: .command)
+                .help("New capture: choose the interface, limits and filter (⌘N)")
             Button("Stop", systemImage: "stop.fill") { center.stop() }
                 .disabled(center.activeID == nil)
+                .help("Stop the running capture")
             Button("Repeat…", systemImage: "arrow.clockwise") { newCapture = single?.spec }
                 .disabled(single?.spec == nil || center.activeID != nil)
+                .help("New capture with the settings of the selected one")
         }
         ToolbarItemGroup {
             Button("Open in Analyzer", systemImage: "arrow.up.forward.app") {
                 for record in chosen { NSWorkspace.shared.open(record.url) }
             }
             .disabled(chosen.isEmpty)
+            .help("Open the file in the Mac's default app for captures, such as Wireshark")
             Button("Reveal in Finder", systemImage: "folder") { reveal(chosen) }
+                .help("Show the file in Finder")
             Button("Copy Filter", systemImage: "doc.on.doc") { copy(single?.filter ?? "") }
                 .disabled(single?.filter.isEmpty != false)
+                .help("Copy the tcpdump filter of the selected capture")
             Button("Add File…", systemImage: "doc.badge.plus") { addingFile = true }
+                .help("Add a pcap or pcapng file from disk")
             Button("Delete…", systemImage: "trash") { pendingDelete = center.selection }
                 .disabled(chosen.allSatisfy { $0.id == center.activeID })
+                .help("Move the selected captures to the Trash")
         }
     }
 
-    private func table(selection: Binding<Set<UUID>>) -> some View {
-        Table(center.records, selection: selection) {
-            TableColumn("Name") { record in
-                Label(record.name, systemImage: symbol(record)).lineLimit(1).help(record.path)
-            }
-            .width(min: 200, ideal: 300)
-            TableColumn("Interface") { Text(Self.interfaceTitle($0.interface)) }.width(70)
-            TableColumn("Filter") { record in
-                Text(record.filter.isEmpty ? (record.source == .live ? "Everything" : "") : record.filter)
-                    .lineLimit(1).help(record.filter)
-            }
-            .width(min: 120, ideal: 220)
-            TableColumn("Started") { Text($0.startedAt, format: .dateTime.year().month().day().hour().minute()) }.width(130)
-            TableColumn("Duration") { record in
+    private func library(selection: Binding<Set<UUID>>) -> some View {
+        List(center.records, selection: selection) { record in
+            VStack(alignment: .leading, spacing: 2) {
+                Label(record.name, systemImage: symbol(record)).lineLimit(1).truncationMode(.middle)
+                Text(detail(record))
+                    .font(.caption)
+                    .foregroundStyle(record.state == .failed ? Color.red : Color.secondary)
+                    .lineLimit(1)
                 if record.id == center.activeID {
                     TimelineView(.periodic(from: record.startedAt, by: 1)) { context in
                         let elapsed = Int(context.date.timeIntervalSince(record.startedAt))
                         ProgressView(value: Double(min(elapsed, record.spec?.seconds ?? 1)), total: Double(record.spec?.seconds ?? 1))
                     }
-                } else if let ended = record.endedAt {
-                    Text("\(Int(ended.timeIntervalSince(record.startedAt).rounded())) s").monospacedDigit()
                 }
             }
-            .width(80)
-            TableColumn("Packets") { Text($0.packets.map(Formatting.count) ?? "").monospacedDigit() }.width(70)
-            TableColumn("Size") { record in
-                if record.state == .failed {
-                    Text("Failed").foregroundStyle(.red)
-                } else {
-                    Text(Self.size(record).map { Formatting.bytes($0) } ?? "File missing").monospacedDigit()
-                }
-            }
-            .width(80)
+            .help("\(record.path)\n\(record.filter.isEmpty ? "No filter" : record.filter)")
         }
         .contextMenu(forSelectionType: UUID.self) { ids in
             let records = center.records.filter { ids.contains($0.id) }
@@ -143,6 +135,13 @@ public struct CapturesView: View {
             if center.records.isEmpty { ContentUnavailableView("No Captures", systemImage: "waveform.badge.magnifyingglass") }
         }
         .onDeleteCommand { pendingDelete = center.selection }
+    }
+
+    /// When it was made and how big it is.
+    private func detail(_ record: CaptureRecord) -> String {
+        let when = record.startedAt.formatted(.dateTime.month().day().hour().minute())
+        if record.state == .failed { return "\(when), failed" }
+        return "\(when), \(Self.size(record).map { Formatting.bytes($0) } ?? "file missing")"
     }
 
     private func symbol(_ record: CaptureRecord) -> String {

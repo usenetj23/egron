@@ -6,6 +6,9 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **Capture analyzer.** Packet Captures now lists files in a sidebar and shows conversations, a packet inspector,
+  advice with ready block rules and 20 built in packet rules. Toolbar buttons have tooltips. The layout follows the idea
+  of Tracexy (session first); the code is Egron's own.
 - **Blocked DNS record types.** DNS Protection can answer chosen record types with no data.
 - **Suricata and Snort rules for saved captures.** A new Rules tab in Packet Captures. Only the packet by packet subset
   is run (no pcre, no application layer, no stream reassembly, `flow` ignored); other rules are skipped with the reason.

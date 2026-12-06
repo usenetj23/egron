@@ -301,7 +301,9 @@ struct RulesScreen: View {
         ToolbarItem {
             Menu {
                 Button("Import Rules…", systemImage: "square.and.arrow.down") { chooseImport() }
+                    .help("Add rules from a file")
                 Button("Export Rules…", systemImage: "square.and.arrow.up") { exportRules() }.disabled(model.rules.isEmpty)
+                    .help("Save your rules to a file")
                 Divider()
                 Button("Add Catch-All Rule", systemImage: "stop.circle") {
                     if let r = model.addCatchAllRule() { reveal(r.id) }

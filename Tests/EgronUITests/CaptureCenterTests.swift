@@ -41,6 +41,13 @@ import Testing
         #expect(!c.hasRules && !FileManager.default.fileExists(atPath: c.rulesURL.path))
     }
 
+    @Test func readyRulesStaySwitchedOn() {
+        let c = center()
+        c.setBuiltInRules([1_000_001, 1_000_006])
+        #expect(c.rulesRevision == 1)
+        #expect(CaptureCenter(directory: directory).builtInRules == [1_000_001, 1_000_006])
+    }
+
     @Test func aFailedCaptureSaysWhy() async throws {
         let c = center(status: 1, output: "User canceled.", writes: false)
         try c.start(CaptureSpec())

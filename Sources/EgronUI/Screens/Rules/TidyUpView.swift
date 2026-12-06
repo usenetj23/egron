@@ -30,8 +30,10 @@ public struct TidyUpView: View {
             ToolbarItemGroup {
                 Button("Turn Off", systemImage: "pause.circle") { turnOff(selection) }
                     .disabled(!selection.contains { model.rule(id: $0)?.isEnabled == true })
+                    .help("Disable the selected rules without deleting them")
                 Button("Delete…", systemImage: "trash") { pendingDelete = Array(selection) }
                     .disabled(selection.isEmpty)
+                    .help("Delete the selected rules")
             }
         }
         .onAppear { if selection.isEmpty, let first = all.first { selection = [first.ruleID] } }

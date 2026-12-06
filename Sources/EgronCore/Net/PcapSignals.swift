@@ -20,6 +20,12 @@ public struct CapturePacket: Sendable, Hashable {
     public let payload: [UInt8]
     public let icmpType: UInt8?
     public let icmpCode: UInt8?
+    /// The TCP flags byte, when the record holds it.
+    public internal(set) var tcpFlags: UInt8?
+    /// Where the whole record sits in the file, its link type and its number from 1. Empty for built packets.
+    public internal(set) var frame: Range<Int> = 0 ..< 0
+    public internal(set) var linkType: UInt32 = 0
+    public internal(set) var number = 0
 
     public init(timestamp: Date?, srcIP: String, dstIP: String, transport: String,
                 srcPort: UInt16, dstPort: UInt16, payload: [UInt8],
@@ -502,7 +508,8 @@ extension PcapSignals {
             count += 1
             if interpretable(linkType) {
                 let moment = Date(timeIntervalSince1970: seconds + subSecond / scale)
-                if let packet = network(bytes, body, body + included, linkType: linkType, timestamp: moment) {
+                if var packet = network(bytes, body, body + included, linkType: linkType, timestamp: moment) {
+                    packet.frame = body ..< body + included; packet.linkType = linkType; packet.number = count
                     visit(packet)
                 }
             }
@@ -575,8 +582,10 @@ extension PcapSignals {
                 }
                 let linkType = interfaces[interfaceID].linkType
                 if !interpretable(linkType) { partial = true }
-                else if let packet = network(bytes, offset + dataOffset, offset + dataOffset + included,
+                else if var packet = network(bytes, offset + dataOffset, offset + dataOffset + included,
                                              linkType: linkType, timestamp: moment) {
+                    packet.frame = offset + dataOffset ..< offset + dataOffset + included
+                    packet.linkType = linkType; packet.number = count
                     visit(packet)
                 }
                 if count >= maxPackets { truncated = true }
@@ -679,9 +688,11 @@ extension PcapSignals {
             // minimum and report whatever payload the record still holds.
             let offset = p + 12 < end ? max(Int(bytes[p + 12] >> 4) * 4, 20) : 20
             let payloadStart = min(p + offset, end)
-            return CapturePacket(timestamp: stamp, srcIP: src, dstIP: dst, transport: "TCP",
-                                 srcPort: u16BE(bytes, p), dstPort: u16BE(bytes, p + 2),
-                                 payload: Array(bytes[payloadStart ..< end]), icmpType: nil, icmpCode: nil)
+            var packet = CapturePacket(timestamp: stamp, srcIP: src, dstIP: dst, transport: "TCP",
+                                       srcPort: u16BE(bytes, p), dstPort: u16BE(bytes, p + 2),
+                                       payload: Array(bytes[payloadStart ..< end]), icmpType: nil, icmpCode: nil)
+            packet.tcpFlags = p + 13 < end ? bytes[p + 13] : nil
+            return packet
         case 17:                                                      // UDP
             guard p + 4 <= end else { return nil }
             var payloadEnd = end

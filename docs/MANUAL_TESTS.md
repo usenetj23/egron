@@ -69,6 +69,14 @@ installed in `/Applications`, after Diagnostics passes.
 
 - [ ] With TXT blocked, `dig TXT example.com` through Egron's resolver returns no answers; `dig A` still does.
 
+## Capture analyzer
+
+- [ ] During a capture the conversations appear and grow without reopening it.
+- [ ] Protocol filters and search narrow the table; a chosen packet shows layers and hex.
+- [ ] Add Rule and the Block button in Advice create rules that show up on the Rules screen.
+- [ ] Ready rules switched on stay on after a restart and report matches.
+- [ ] Hovering each toolbar button shows what it does.
+
 ## Connection log
 
 - [ ] Window > Connection Log lists new connections while open; with Live off the list stays still.

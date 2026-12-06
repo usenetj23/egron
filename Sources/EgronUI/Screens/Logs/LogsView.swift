@@ -119,16 +119,23 @@ public struct LogsView: View {
                     }
                 }
             }
+                .help("Saved filters: apply, save or remove")
         }
         ToolbarItemGroup {
             Button("Newer", systemImage: "chevron.left") { page -= 1 }.disabled(page == 0)
+                .help("Show newer entries")
             Button("Older", systemImage: "chevron.right") { page += 1 }.disabled(entries.count < Self.pageSize)
+                .help("Show older entries")
             Toggle("Live", systemImage: "dot.radiowaves.left.and.right", isOn: $live).help("Follow new entries")
             Button("Refresh", systemImage: "arrow.clockwise") { Task { await reload() } }
                 .keyboardShortcut("r", modifiers: .command)
+                .help("Read the log again")
             Button("Export CSV…", systemImage: "square.and.arrow.up") { export() }.disabled(entries.isEmpty)
+                .help("Save the listed entries as a CSV file")
             Button("Clear History…", systemImage: "trash") { confirmClear = true }
+                .help("Delete the recorded history")
             Button("Inspector", systemImage: "sidebar.trailing") { showInspector.toggle() }
+                .help("Show or hide details of the selected entry")
         }
     }
 

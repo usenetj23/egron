@@ -271,3 +271,50 @@ struct PcapHardeningTests {
         try LiveCapture.prepareOutput(at: url)                     // nothing there: still fine
     }
 }
+
+@Suite("Capture analyzer") struct CaptureAnalyzerTests {
+    private func hello(_ text: String) -> [UInt8] { Array(text.utf8) }
+    private let back: [UInt8] = ipv4(6, server, client, tcp(80, 50_000, Array("HTTP/1.1 200 OK\r\n\r\n".utf8)))
+    private let request = ipv4(6, client, server, tcp(50_000, 80, Array("GET /a HTTP/1.1\r\nHost: site.example\r\n\r\n".utf8)))
+
+    @Test func bothDirectionsAreOneSessionWithItsHost() throws {
+        let analysis = CaptureAnalysis(data: classic(packets: [request, back]))
+        let session = try #require(analysis.conversations.sessions.first)
+        #expect(analysis.conversations.sessions.count == 1)
+        #expect(session.kind == .http && session.host == "site.example" && session.summary == "GET /a HTTP/1.1")
+        #expect(session.client == "192.168.1.10:50000" && session.server == "93.184.216.34:80")
+        #expect(session.packetCount == 2 && session.bytesSent == request.count && session.bytesReceived == back.count)
+        #expect(analysis.frame(session.packets[0]) == request)
+        #expect(analysis.conversations.timeline.map(\.bytes).reduce(0, +) == request.count + back.count)
+    }
+
+    @Test func aReplySeenFirstStillNamesTheClientCorrectly() throws {
+        let session = try #require(CaptureSessions(data: classic(packets: [back])).sessions.first)
+        #expect(session.clientPort == 50_000 && session.serverPort == 80)
+    }
+
+    @Test func theDecoderShowsEveryLayerAndTheBytes() {
+        let layers = PacketDecoder.layers(of: request, linkType: 101)
+        #expect(layers.map(\.name) == ["Internet Protocol v4", "Transmission Control Protocol", "Hypertext Transfer Protocol"])
+        #expect(layers[0].fields.first?.value == "192.168.1.10")
+        #expect(PacketDecoder.hex(Array("AB".utf8)) == ["0000  41 42" + String(repeating: " ", count: 44) + "AB"])
+    }
+
+    @Test func aCutRecordNeverCrashesTheDecoder() {
+        for length in 0 ... request.count { _ = PacketDecoder.layers(of: Array(request.prefix(length)), linkType: 101) }
+        for length in 0 ... 30 { _ = PacketDecoder.layers(of: Array(request.prefix(length)), linkType: 1) }
+    }
+
+    @Test func adviceNamesUnencryptedTrafficAndOffersABlock() throws {
+        let advice = CaptureAnalysis(data: classic(packets: [request, back])).advice
+        let first = try #require(advice.first)
+        #expect(first.title == "Unencrypted HTTP to site.example" && first.suggestsBlock && first.port == 80)
+    }
+
+    @Test func everyBuiltInRuleLoads() {
+        let set = PacketRuleSet(text: PacketRuleCatalog.text(enabled: Set(PacketRuleCatalog.all.map(\.sid))))
+        #expect(set.skipped.isEmpty, "\(set.skipped)")
+        #expect(set.rules.count == PacketRuleCatalog.all.count)
+        #expect(Set(PacketRuleCatalog.all.map(\.sid)).count == PacketRuleCatalog.all.count)
+    }
+}

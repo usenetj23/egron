@@ -24,19 +24,36 @@ public struct CaptureAnalysis: Sendable {
     public let rules: PacketRuleSet?
     public let ruleMatches: [PacketRuleSet.Match]
 
+    public let conversations: CaptureSessions
+    public let advice: [CaptureAdvice]
+    /// The file as read, for the packet inspector.
+    public let data: Data
+
     public init(data: Data, rules: PacketRuleSet? = nil) {
+        self.data = data
         summary = PcapReader.summarize(data, maxFlows: 200)
         report = PcapSignals.scan(data)
         self.rules = rules
         ruleMatches = rules?.matches(in: data) ?? []
+        conversations = CaptureSessions(data: data)
+        advice = CaptureAdvice.evaluate(sessions: conversations.sessions, signals: report.signals, matches: ruleMatches)
     }
 
-    public static func load(_ url: URL, rulesAt: URL? = nil) throws(Failure) -> CaptureAnalysis {
+    /// The bytes of one listed packet.
+    public func frame(_ packet: CaptureSession.Packet) -> [UInt8] {
+        let start = data.startIndex + packet.frame.lowerBound, end = data.startIndex + packet.frame.upperBound
+        return start >= data.startIndex && end <= data.endIndex ? [UInt8](data[start ..< end]) : []
+    }
+
+    public static func load(_ url: URL, rulesAt: URL? = nil, builtIn: Set<Int> = []) throws(Failure) -> CaptureAnalysis {
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize
         guard let size else { throw .unreadable }
         guard size <= maximumBytes else { throw .tooLarge }
         guard let data = try? Data(contentsOf: url) else { throw .unreadable }
-        let rules = rulesAt.flatMap { try? String(contentsOf: $0, encoding: .utf8) }.map(PacketRuleSet.init(text:))
+        // Imported lines first, so the line numbers reported for them stay those of the file.
+        let text = [rulesAt.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? "",
+                    PacketRuleCatalog.text(enabled: builtIn)].filter { !$0.isEmpty }.joined(separator: "\n")
+        let rules = text.isEmpty ? nil : PacketRuleSet(text: text)
         return CaptureAnalysis(data: data, rules: rules)
     }
 

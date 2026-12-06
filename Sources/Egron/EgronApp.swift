@@ -34,7 +34,7 @@ struct EgronApp: App {
         Window("Packet Captures", id: AppModel.capturesWindowID) {
             CapturesView().environment(model)
         }
-        .defaultSize(width: 1120, height: 760)
+        .defaultSize(width: 1320, height: 860)
         .keyboardShortcut("p", modifiers: [.command, .shift])
 
         Window("Connection Log", id: AppModel.logWindowID) {

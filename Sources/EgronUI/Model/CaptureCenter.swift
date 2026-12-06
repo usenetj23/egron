@@ -33,6 +33,8 @@ public final class CaptureCenter {
     /// Whether a packet rules file is loaded; `rulesRevision` moves when it changes.
     public private(set) var hasRules = false
     public private(set) var rulesRevision = 0
+    /// Numbers of the ready rules switched on.
+    public private(set) var builtInRules: Set<Int> = []
     /// Why the list could not be written last time.
     public private(set) var saveError: String?
 
@@ -53,6 +55,22 @@ public final class CaptureCenter {
             return closed
         }
         hasRules = FileManager.default.fileExists(atPath: rulesURL.path)
+        builtInRules = (try? Data(contentsOf: builtInURL)).flatMap { try? JSONDecoder().decode(Set<Int>.self, from: $0) } ?? []
+    }
+
+    private var builtInURL: URL { library.directory.appendingPathComponent("builtin-rules.json") }
+
+    public func setBuiltInRules(_ sids: Set<Int>) {
+        guard sids != builtInRules else { return }
+        builtInRules = sids
+        rulesRevision += 1
+        do {
+            try FileManager.default.createDirectory(at: library.directory, withIntermediateDirectories: true,
+                                                    attributes: [.posixPermissions: 0o700])
+            try JSONEncoder().encode(sids).write(to: builtInURL, options: .atomic)
+        } catch {
+            saveError = error.localizedDescription
+        }
     }
 
     public var rulesURL: URL { library.directory.appendingPathComponent("packet.rules") }

@@ -2,14 +2,14 @@ import SwiftUI
 import Charts
 import EgronCore
 
-/// What is in one capture: its facts, the conversations, the payload signals and the readable text.
+/// What is in one capture: its conversations, what to do about them, the packet rules and its facts.
 struct CaptureDetailView: View {
     @Environment(AppModel.self) private var model
     let record: CaptureRecord?
-    var initialPane = Pane.overview
+    var initialPane = Pane.sessions
 
     enum Pane: String, CaseIterable {
-        case overview = "Overview", flows = "Conversations", signals = "Signals", rules = "Rules", text = "Text"
+        case sessions = "Sessions", advice = "Advice", rules = "Rules", info = "Info"
     }
 
     private enum Content {
@@ -20,10 +20,11 @@ struct CaptureDetailView: View {
 
     @State private var pane: Pane?
     @State private var content = Content.loading
-    @State private var importingRules = false
-    @State private var rulesError: String?
 
     private var shownPane: Pane { pane ?? initialPane }
+
+    /// How often a running capture is read again.
+    private static let liveRefresh = Duration.seconds(2)
 
     var body: some View {
         if let record {
@@ -35,34 +36,23 @@ struct CaptureDetailView: View {
                 .labelsHidden()
                 .fixedSize()
                 .padding(8)
+                .help("Sessions, advice, packet rules or facts about the file")
                 body(of: record)
             }
             .task(id: "\(record.id) \(record.state.rawValue) \(model.captures.rulesRevision)") { await load(record) }
-            .fileImporter(isPresented: $importingRules, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
-                guard let urls = try? result.get() else { return }
-                do {
-                    try model.captures.importRules(urls)
-                    rulesError = nil
-                } catch let error as CaptureCenter.Failure {
-                    rulesError = error.message
-                } catch {
-                    rulesError = error.localizedDescription
-                }
-            }
         } else {
-            ContentUnavailableView("No Capture Selected", systemImage: "sidebar.bottom")
+            ContentUnavailableView("No Capture Selected", systemImage: "sidebar.leading")
         }
     }
 
     @ViewBuilder private func body(of record: CaptureRecord) -> some View {
         switch (shownPane, content) {
-        case (.overview, _): overview(record)
+        case (.info, _): overview(record)
         case (_, .loading): placeholder { ProgressView() }
         case (_, .failed(let why)): placeholder { Text(why) }
-        case (.flows, .ready(let analysis)): flows(analysis)
-        case (.signals, .ready(let analysis)): signals(record, analysis)
-        case (.rules, .ready(let analysis)): rules(analysis)
-        case (.text, .ready(let analysis)): strings(analysis)
+        case (.sessions, .ready(let analysis)): CaptureSessionsView(analysis: analysis).id(record.id)
+        case (.advice, .ready(let analysis)): CaptureAdviceView(record: record, analysis: analysis)
+        case (.rules, .ready(let analysis)): CaptureRulesView(analysis: analysis)
         }
     }
 
@@ -129,101 +119,22 @@ struct CaptureDetailView: View {
         .frame(maxHeight: .infinity, alignment: .top)
     }
 
-    private struct Flow: Identifiable {
-        let id: Int
-        let stat: PcapReader.FlowStat
-    }
-
-    private func flows(_ analysis: CaptureAnalysis) -> some View {
-        Table(analysis.summary.flows.enumerated().map { Flow(id: $0.offset, stat: $0.element) }) {
-            TableColumn("From") { Text("\($0.stat.src):\(String($0.stat.srcPort))").textSelection(.enabled) }
-            TableColumn("To") { Text("\($0.stat.dst):\(String($0.stat.dstPort))").textSelection(.enabled) }
-            TableColumn("Protocol") { Text($0.stat.transport) }.width(70)
-            TableColumn("Packets") { Text(Formatting.count($0.stat.packets)).monospacedDigit() }.width(70)
-            TableColumn("Bytes") { Text(Formatting.bytes(UInt64(max(0, $0.stat.bytes)))).monospacedDigit() }.width(90)
-        }
-    }
-
-    private func signals(_ record: CaptureRecord, _ analysis: CaptureAnalysis) -> some View {
-        let id = "pcap:\(record.path)"
-        return List {
-            Section("Signals") {
-                if analysis.signalLines.isEmpty { Text("None found in this capture.").foregroundStyle(.secondary) }
-                ForEach(Array(analysis.signalLines.enumerated()), id: \.offset) { Text($0.element).textSelection(.enabled) }
-            }
-            Section("AI explanation") {
-                if let text = model.aiExplanation(for: id) {
-                    Text(text).textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                }
-                if model.aiBusy(for: id) {
-                    ProgressView().controlSize(.small)
-                } else if model.aiConfigured {
-                    Button(model.aiExplanation(for: id) == nil ? "Explain" : "Explain Again") {
-                        model.askAIAboutPCAP(file: record.path, digest: analysis.digest)
-                    }
-                } else {
-                    LabeledContent("No model set up") { Button("Open Settings") { model.openSettingsWindow() } }
-                }
-            }
-        }
-    }
-
-    private func rules(_ analysis: CaptureAnalysis) -> some View {
-        List {
-            Section("Packet rules") {
-                LabeledContent("Loaded", value: Formatting.count(analysis.rules?.rules.count ?? 0))
-                if let set = analysis.rules {
-                    let partial = set.rules.filter(\.ignoresFlow).count
-                    if partial > 0 { LabeledContent("Checked without their flow option", value: Formatting.count(partial)) }
-                    if !set.skipped.isEmpty {
-                        DisclosureGroup("Not supported: \(Formatting.count(set.skipped.count))") {
-                            ForEach(set.skipped.prefix(200), id: \.self) { Text("Line \(String($0.line)): \($0.reason)").textSelection(.enabled) }
-                        }
-                    }
-                }
-                if let rulesError { Text(rulesError).foregroundStyle(.red) }
-                HStack {
-                    Button("Import Suricata or Snort Rules…") { importingRules = true }
-                    if model.captures.hasRules { Button("Remove Rules") { model.captures.removeRules() } }
-                }
-            }
-            if analysis.rules != nil {
-                Section("Matches") {
-                    if analysis.ruleMatches.isEmpty {
-                        Text("No rule matched in the packets checked.").foregroundStyle(.secondary)
-                    }
-                    ForEach(analysis.ruleMatches) { Text($0.line).textSelection(.enabled) }
-                }
-                if analysis.report.truncated {
-                    Section { Text("Only the first \(Formatting.count(PcapSignals.maxPacketCount)) packets were checked.") }
-                }
-            }
-        }
-    }
-
-    private func strings(_ analysis: CaptureAnalysis) -> some View {
-        ScrollView {
-            Text(analysis.summary.asciiStrings.isEmpty ? "No readable text in the packets."
-                 : analysis.summary.asciiStrings.joined(separator: "\n"))
-                .font(.system(.caption, design: .monospaced))
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding()
-        }
-    }
-
+    /// Reads the file; while the capture runs it is read again every few seconds, so the sessions grow as it goes.
     private func load(_ record: CaptureRecord) async {
         content = .loading
-        guard record.state != .running else {
-            content = .failed("Capturing. The contents appear when it ends.")
-            return
-        }
-        content = await Self.read(record.url, rules: model.captures.hasRules ? model.captures.rulesURL : nil)
+        let center = model.captures
+        repeat {
+            let read = await Self.read(record.url, rules: center.hasRules ? center.rulesURL : nil, builtIn: center.builtInRules)
+            guard !Task.isCancelled else { return }
+            content = read
+            guard record.state == .running else { return }
+            try? await Task.sleep(for: Self.liveRefresh)
+        } while !Task.isCancelled
     }
 
-    @concurrent private static func read(_ url: URL, rules: URL?) async -> Content {
+    @concurrent private static func read(_ url: URL, rules: URL?, builtIn: Set<Int>) async -> Content {
         do {
-            return .ready(try CaptureAnalysis.load(url, rulesAt: rules))
+            return .ready(try CaptureAnalysis.load(url, rulesAt: rules, builtIn: builtIn))
         } catch {
             return .failed(error.message)
         }

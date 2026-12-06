@@ -68,6 +68,7 @@ struct DetectionsScreen: View {
         .toolbar {
             ToolbarItem {
                 Button("Inspector", systemImage: "sidebar.trailing") { showInspector.toggle() }
+                    .help("Show or hide what the selected detection means and found")
             }
         }
         .inspector(isPresented: $showInspector) {
