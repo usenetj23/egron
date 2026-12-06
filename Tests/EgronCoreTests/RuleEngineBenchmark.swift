@@ -64,4 +64,43 @@ struct RuleEngineBenchmark {
         measure("very heavy rules", rules: 10_000, blocklist: 0)
         measure("typical + big blocklist", rules: 198, blocklist: 100_000)
     }
+
+    private static func footprintMB() -> Double {
+        var info = task_vm_info_data_t()
+        var count = mach_msg_type_number_t(MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<integer_t>.size)
+        let status = withUnsafeMutablePointer(to: &info) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) { task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &count) }
+        }
+        return status == KERN_SUCCESS ? Double(info.phys_footprint) / 1_048_576 : 0
+    }
+
+    private static func ms(_ d: Duration) -> Double { Double(d.components.seconds) * 1000 + Double(d.components.attoseconds) / 1e15 }
+
+    /// A list the size of HaGeZi's Pro++ (about 400 thousand lines): loading it, and what a decision costs with it.
+    @Test func aBlocklistTheSizeOfHaGeZi() {
+        let lines = (0..<400_000).map { i in
+            i % 4 == 0 ? "*.cdn\(i).track\(i % 20_000).example" : "h\(i).ads\(i % 30_000).example\(i % 7).com"
+        }
+        let clock = ContinuousClock()
+        let before = Self.footprintMB()
+        var entries: [BlocklistEntry] = []
+        let parse = clock.measure { entries = lines.compactMap(BlocklistEntry.init) }
+        var list = F.blocklist([])
+        list.entries = entries
+        var engine: RuleEngine!
+        let build = clock.measure { engine = RuleEngine(.init(rules: Self.rules(198), groups: [F.group], blocklists: [list])) }
+        let after = Self.footprintMB()
+        print(String(format: "== HaGeZi size: %d entries parsed in %.0f ms, engine built in %.0f ms, memory +%.0f MB", entries.count,
+                     Self.ms(parse), Self.ms(build), after - before))
+        let hit = F.req(F.safari, host: "h3999.ads3999.example2.com", ip: "198.51.100.9", port: 443)
+        let miss = F.req(F.safari, host: "www.example.net", ip: "198.51.100.7", port: 443)
+        for (name, request) in [("blocklist hit", hit), ("no match", miss)] {
+            for _ in 0..<2_000 { _ = engine.evaluate(request, now: F.t0) }
+            let n = 50_000
+            var sink = 0
+            let d = clock.measure { for _ in 0..<n { sink &+= engine.evaluate(request, now: F.t0).action == .deny ? 1 : 0 } }
+            print(String(format: "   %-16@ %6.0f ns/decision %d", name as NSString, Self.ms(d) * 1e6 / Double(n), sink))
+        }
+        #expect(entries.count == 400_000)
+    }
 }
