@@ -104,6 +104,9 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public var dnsOverrides: [String] = []
     /// Where blocked names point; empty answers that they do not exist.
     public var dnsSinkholeAddress: String = ""
+    /// Syslog server (`host` or `host:port`) findings are sent to over UDP; empty sends nothing.
+    public var syslogTarget: String = ""
+    public var syslogFormat: SyslogFormat = .rfc3164
     /// Mark rules the app auto-creates from an alert answer as unapproved, so they land in the review queue
     /// instead of silently joining the main list (LuLu's "Mark new rules as unapproved"). Rules the user makes
     /// in the editor are always approved.
@@ -149,7 +152,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         case aiExplanationsEnabled, aiEndpointURL, aiModel, alertsClearedAt
         case notificationsEnabled, notifyOnPrompts, notifyOnThreats, notifyOnDevices
         case settingsEditingProtected, hasCompletedOnboarding
-        case dnsProtectionEnabled, dnsUpstreamURL, dnsBlockedSuffixes, dnsOverrides, dnsSinkholeAddress, markAutoRulesUnapproved,
+        case dnsProtectionEnabled, dnsUpstreamURL, dnsBlockedSuffixes, dnsOverrides, dnsSinkholeAddress, syslogTarget, syslogFormat, markAutoRulesUnapproved,
              attackPatternAutoBlockEnabled, attackPatternAutoBlockTTLMinutes, autoLockdownOnCritical,
              webhookURL, webhookTelegramChatID
         case tripwireCanariesEnabled, tripwireCanaryLocation, honeyPortEnabled, spoofDetectionEnabled
@@ -202,6 +205,8 @@ public struct AppSettings: Sendable, Codable, Hashable {
         dnsBlockedSuffixes = try c.decodeIfPresent([String].self, forKey: .dnsBlockedSuffixes) ?? dnsBlockedSuffixes
         dnsOverrides = try c.decodeIfPresent([String].self, forKey: .dnsOverrides) ?? dnsOverrides
         dnsSinkholeAddress = try c.decodeIfPresent(String.self, forKey: .dnsSinkholeAddress) ?? dnsSinkholeAddress
+        syslogTarget = try c.decodeIfPresent(String.self, forKey: .syslogTarget) ?? syslogTarget
+        syslogFormat = try c.decodeIfPresent(SyslogFormat.self, forKey: .syslogFormat) ?? syslogFormat
         markAutoRulesUnapproved = try c.decodeIfPresent(Bool.self, forKey: .markAutoRulesUnapproved) ?? markAutoRulesUnapproved
         attackPatternAutoBlockEnabled = try c.decodeIfPresent(Bool.self, forKey: .attackPatternAutoBlockEnabled) ?? attackPatternAutoBlockEnabled
         attackPatternAutoBlockTTLMinutes = try c.decodeIfPresent(Int.self, forKey: .attackPatternAutoBlockTTLMinutes) ?? attackPatternAutoBlockTTLMinutes

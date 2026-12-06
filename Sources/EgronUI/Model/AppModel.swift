@@ -239,6 +239,13 @@ public final class AppModel {
     /// Outbound alert webhooks: dispatcher + per-(kind, entity) dedup so a
     /// flapping detector sends one message, not one per refresh pass.
     @ObservationIgnored let webhookDispatcher = WebhookDispatcher()
+    /// The hash chained record of changes and findings. Set once at launch; nil in previews and tests.
+    @ObservationIgnored public var auditLog: AuditLog?
+    @ObservationIgnored var auditedRules: [UUID: String]?
+    /// Findings already audited and forwarded, with when.
+    @ObservationIgnored var recordedFindings: [String: Date] = [:]
+    /// Replaced in tests.
+    @ObservationIgnored var sendSyslog: @Sendable (SyslogTarget, [String]) -> Void = { $0.send($1) }
     @ObservationIgnored var webhookLastDispatch: [String: Date] = [:]
     /// Per-flow cursors for the pattern engine: each pass feeds only the connections and
     /// bytes a flow record gained since the previous pass.

@@ -6,6 +6,10 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **Alert export and forwarding.** Findings export as CSV, JSON, STIX 2.1, ECS or YARA-L, and can be sent to a
+  syslog server (RFC 3164 or CEF, unencrypted UDP).
+- **Audit log.** Rule changes, lockdown and findings are kept in a hash-chained log that Settings can verify. It
+  detects edited or removed entries, not entries cut off the end or a file rewritten as a whole.
 - **Extension health.** Settings shows whether the filter extension answers its heartbeat and holds the current
   rules. When its rules differ, Egron sends them again; a button does it on demand.
 - **Richer connection prompts.** The prompt names the network owner (DB-IP ASN Lite, offline), the host name, a

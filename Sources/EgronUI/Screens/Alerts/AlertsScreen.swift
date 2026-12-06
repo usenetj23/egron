@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 import EgronCore
 
 /// Wiretap-style security feed: what the detectors found in the last 24 hours,
@@ -84,7 +85,27 @@ struct AlertsScreen: View {
         }
     }
 
+    private func export(as format: AlertExportFormat) {
+        let panel = NSSavePanel()
+        panel.title = "Export Alerts"
+        panel.nameFieldStringValue = "Egron Alerts.\(format.fileExtension)"
+        panel.canCreateDirectories = true
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do {
+            try AlertExport.data(alerts, as: format).write(to: url, options: .atomic)
+        } catch {
+            model.lastError = ModelError(title: "Couldn’t export the alerts", message: error.localizedDescription)
+        }
+    }
+
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
+        ToolbarItem {
+            Menu {
+                ForEach(AlertExportFormat.allCases, id: \.self) { format in Button(format.title) { export(as: format) } }
+            } label: { Label("Export", systemImage: "square.and.arrow.up") }
+                .disabled(alerts.isEmpty)
+                .help("Save the findings shown here")
+        }
         ToolbarItem {
             Button { model.refreshSecurityIntelligence() } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                 .help("Run the detectors again now")

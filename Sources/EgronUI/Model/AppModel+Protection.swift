@@ -46,6 +46,7 @@ extension AppModel {
         guard permitsChange(by: origin, raisesProtection: on) else { return }
         lockdown = on
         persist(.setting(StoreKey.lockdown, on ? "1" : ""))
+        auditLog?.append(on ? "lockdown on" : "lockdown off", "")
         pushConfiguration()
     }
 

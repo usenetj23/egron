@@ -161,6 +161,7 @@ extension AppModel {
             bootstrapDefaults()
         }
         isLoaded = true
+        auditRules()
     }
 
     /// `freshInstall` also turns on the built-in Apple Services group. It is false when loading failed, so a

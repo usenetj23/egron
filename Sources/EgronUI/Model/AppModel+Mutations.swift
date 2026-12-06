@@ -9,6 +9,7 @@ extension AppModel {
         let config = engineConfiguration
         scheduleVerdictReevaluation()
         watchUntilQuitApps()
+        auditRules()
         guard let backend else { return }
         Task { await backend.apply(configuration: config) }
     }

@@ -121,6 +121,7 @@ extension AppModel {
         result = SecurityAlert.uniqued(result)
         result.sort { ($0.severity, $0.occurredAt, $0.id) > ($1.severity, $1.occurredAt, $1.id) }
         actOnNewCriticals(result, now: now)
+        recordFindings(result, now: now)
         // Publish only when something actually changed. The feed renders hundreds of
         // rows; re-assigning an equal array still invalidates every observer and
         // re-renders the whole list on every housekeeping pass.
