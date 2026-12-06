@@ -207,3 +207,20 @@ struct TrancoLookupTests {
         #expect(ThreatIntelFetcher.trancoRank(Data("{}".utf8), domain: "x.example") == nil)
     }
 }
+
+struct CensysLookupTests {
+    @Test func readsServicesNetworkAndFlawsFromThePlatformEnvelope() throws {
+        let json = Data(#"{"result":{"resource":{"ip":"203.0.113.9","location":{"country":"Japan","city":"Tokyo"},"autonomous_system":{"asn":64500,"name":"Example AS","bgp_prefix":"203.0.113.0/24"},"labels":["remote-access"],"services":[{"port":443,"protocol":"HTTP","transport_protocol":"tcp","vulns":[{"id":"CVE-2020-0001"}]},{"port":22,"protocol":"SSH","transport_protocol":"tcp","threats":[{"name":"Cobalt Strike"}]}]}}}"#.utf8)
+        let report = try #require(ThreatIntelFetcher.censysReport(json, ip: "203.0.113.9"))
+        #expect(report.services.map(\.port) == [22, 443])
+        #expect(report.asn == 64500 && report.asName == "Example AS" && report.country == "Japan")
+        #expect(report.vulnerabilities == ["CVE-2020-0001"] && report.threats == ["Cobalt Strike"])
+        #expect(report.labels == ["remote-access"])
+        #expect(report.summary.contains("Services seen: 22 SSH, 443 HTTP"))
+    }
+
+    @Test func anUnreadableAnswerIsRefused() {
+        #expect(ThreatIntelFetcher.censysReport(Data("nonsense".utf8), ip: "203.0.113.9") == nil)
+        #expect(ThreatIntelFetcher.censysReport(Data(#"{"result":{}}"#.utf8), ip: "203.0.113.9") == nil)
+    }
+}

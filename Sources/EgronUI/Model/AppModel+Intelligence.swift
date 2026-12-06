@@ -292,6 +292,7 @@ extension AppModel {
         ]
         if let geo = c.endpoint.geo, !geo.isLocal { lines.append("Where: \(geo.city.isEmpty ? geo.country : geo.city), \(geo.country)") }
         if let shodan = shodanReports[c.endpoint.ip] { lines.append(shodan.summary) }
+        if let censys = censysReports[c.endpoint.ip] { lines.append(censys.summary) }
         if let host = c.endpoint.host, let domain = Self.trancoDomain(of: host), let rank = trancoRanks[domain] { lines.append(rank.summary) }
         let answers = reputationFacts(forIP: c.endpoint.ip)
         if !answers.isEmpty {

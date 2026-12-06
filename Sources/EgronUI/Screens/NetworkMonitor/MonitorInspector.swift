@@ -71,6 +71,9 @@ private struct ConnectionInspector: View {
             if model.shodanReady, ThreatIntelFetcher.isShareable(c.endpoint.ip) {
                 Section("Shodan") { ShodanCard(ip: c.endpoint.ip) }
             }
+            if model.censysReady, ThreatIntelFetcher.isShareable(c.endpoint.ip) {
+                Section("Censys") { CensysCard(ip: c.endpoint.ip) }
+            }
             TrafficSection(received: c.bytesReceived, sent: c.bytesSent)
             if model.aiConfigured || model.aiExplanation(for: c.id) != nil || model.aiBusy(for: c.id) {
                 aiCard(c)

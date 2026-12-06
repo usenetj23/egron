@@ -26,6 +26,10 @@ struct IntelligenceSettings: View {
             Section("Shodan") {
                 SecureField("API key", text: model.setting(\.shodanAPIKey), prompt: Text("Optional, for looking up an address by hand"))
             }
+            Section("Censys") {
+                SecureField("Access token", text: model.setting(\.censysToken), prompt: Text("Optional, for looking up an address by hand"))
+                TextField("Organization ID", text: model.setting(\.censysOrganizationID), prompt: Text("Optional"))
+            }
             Section {
                 Menu("Add Backup Provider", systemImage: "plus") {
                     ForEach(unusedProviders, id: \.self) { provider in

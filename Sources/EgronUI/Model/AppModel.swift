@@ -273,6 +273,9 @@ public final class AppModel {
     public var shodanReports: [String: ShodanReport] = [:]
     public var shodanBusy: Set<String> = []
     public var shodanProblems: [String: String] = [:]
+    public var censysReports: [String: CensysReport] = [:]
+    public var censysBusy: Set<String> = []
+    public var censysProblems: [String: String] = [:]
     /// Tranco popularity lookups made by hand this session, by base domain.
     public var trancoRanks: [String: TrancoRank] = [:]
     public var trancoBusy: Set<String> = []
