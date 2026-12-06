@@ -6,6 +6,8 @@ All notable changes to Egron. Each version links to its GitHub release, where th
 
 ### Added
 
+- **More ways to remember an answer.** 5 and 30 minutes, 1 week, Until Restart and Until Logout, in the alert, the
+  rule editor and the default setting. Timed rules show the time they have left.
 - **AI providers.** Explanations can use the Apple on-device model, Ollama, OpenAI, Anthropic, Google Gemini or
   OpenRouter, beside any OpenAI compatible server. Keys live in the Keychain. Readable packet text is no longer sent to
   a model that is not on this Mac.

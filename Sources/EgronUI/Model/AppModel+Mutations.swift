@@ -729,7 +729,7 @@ extension AppModel {
 
     /// All rules and groups as pretty-printed JSON, without session-only "until quit" and "until restart" rules.
     public func exportRulesJSON() throws -> Data {
-        let exportable = rules.filter { $0.lifetime != .untilQuit && $0.lifetime != .untilRestart }
+        let exportable = rules.filter { ![.untilQuit, .untilRestart, .untilLogout].contains($0.lifetime) }
         return try RulesArchive(groups: groups, rules: exportable, appGroups: appGroups).encoded()
     }
 

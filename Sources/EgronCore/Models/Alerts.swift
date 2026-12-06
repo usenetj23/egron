@@ -36,13 +36,18 @@ public struct AlertDecision: Sendable, Codable, Hashable {
     public enum ServerScope: String, Sendable, Codable, CaseIterable, Hashable { case host, domain, any }
     public enum PortScope: String, Sendable, Codable, CaseIterable, Hashable { case one, any }
     public enum Remember: String, Sendable, Codable, CaseIterable, Hashable {
-        case once, minutes15, hour, day, untilQuit, forever
+        case once, minutes5, minutes15, minutes30, hour, day, week, untilLogout, untilRestart, untilQuit, forever
         public var title: String {
             switch self {
             case .once: "Once"
+            case .minutes5: "5 Minutes"
             case .minutes15: "15 Minutes"
+            case .minutes30: "30 Minutes"
             case .hour: "1 Hour"
             case .day: "24 Hours"
+            case .week: "1 Week"
+            case .untilLogout: "Until Logout"
+            case .untilRestart: "Until Restart"
             case .untilQuit: "Until Quit"
             case .forever: "Forever"
             }
@@ -50,10 +55,13 @@ public struct AlertDecision: Sendable, Codable, Hashable {
         /// How long a timed answer's rule lives; nil for the others.
         public var duration: TimeInterval? {
             switch self {
+            case .minutes5: 300
             case .minutes15: 900
+            case .minutes30: 1_800
             case .hour: 3_600
             case .day: 86_400
-            case .once, .untilQuit, .forever: nil
+            case .week: 604_800
+            case .once, .untilLogout, .untilRestart, .untilQuit, .forever: nil
             }
         }
     }
@@ -93,8 +101,13 @@ public struct AlertDecision: Sendable, Codable, Hashable {
         let port: PortMatcher = portScope == .one ? .single(alert.endpoint.port) : .any
         let cond = RuleCondition(app: .app(alert.app.ref()), server: server, port: port, transport: .any,
                                  direction: alert.direction == .incoming ? .incoming : .outgoing)
-        let lifetime: RuleLifetime = remember.duration.map { .until(now.addingTimeInterval($0)) }
-            ?? (remember == .untilQuit ? .untilQuit : .forever)
+        let session: RuleLifetime = switch remember {
+        case .untilQuit: .untilQuit
+        case .untilLogout: .untilLogout
+        case .untilRestart: .untilRestart
+        default: .forever
+        }
+        let lifetime: RuleLifetime = remember.duration.map { .until(now.addingTimeInterval($0)) } ?? session
         return Rule(action: action, condition: cond, createdAt: now, lifetime: lifetime, groupID: groupID)
     }
 
@@ -109,7 +122,9 @@ public struct AlertDecision: Sendable, Codable, Hashable {
         let dur: String
         switch remember {
         case .once: dur = "for this connection only"
-        case .minutes15, .hour, .day: dur = "for \(remember.title.lowercased())"
+        case .minutes5, .minutes15, .minutes30, .hour, .day, .week: dur = "for \(remember.title.lowercased())"
+        case .untilLogout: dur = "until you log out"
+        case .untilRestart: dur = "until the next restart"
         case .untilQuit: dur = "until \(alert.app.name) quits"
         case .forever: dur = "from now on"
         }

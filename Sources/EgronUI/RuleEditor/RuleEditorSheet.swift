@@ -277,8 +277,11 @@ struct RuleEditorSheet: View {
                 Text("Forever").tag(RuleDraft.LifetimeChoice.forever)
                 Text("Until \(draft.appRef.map(\.name) ?? "the App") Quits").tag(RuleDraft.LifetimeChoice.untilQuit)
                     .disabled(draft.appKind != .app)
+                Text("Until Logout").tag(RuleDraft.LifetimeChoice.untilLogout)
                 Text("Until Restart").tag(RuleDraft.LifetimeChoice.untilRestart)
-                Text("For 1 Hour").tag(RuleDraft.LifetimeChoice.hour)
+                ForEach(AlertDecision.Remember.allCases.filter { $0.duration != nil }, id: \.self) {
+                    Text("For \($0.title)").tag(RuleDraft.LifetimeChoice.duration($0))
+                }
                 Text("Until a Date…").tag(RuleDraft.LifetimeChoice.until)
             }
             

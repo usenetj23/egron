@@ -94,6 +94,11 @@ installed in `/Applications`, after Diagnostics passes.
 
 - [ ] A new install asks about known trackers; Not Now leaves the list off and it is not asked again.
 
+## Rule lifetimes
+
+- [ ] A timed answer shows its time left in Rules and disappears when it runs out.
+- [ ] An Until Logout rule is gone after logging out and in again; it stays after quitting and reopening Egron.
+
 ## Connection log
 
 - [ ] Window > Connection Log lists new connections while open; with Live off the list stays still.

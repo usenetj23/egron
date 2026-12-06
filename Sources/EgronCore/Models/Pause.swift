@@ -1,4 +1,5 @@
 import Foundation
+import Security
 
 /// A time-limited pause of filtering: every connection is allowed and still logged (`Verdict.Source.paused`).
 ///
@@ -22,6 +23,16 @@ public struct FilterPause: Sendable, Codable, Hashable {
 
     /// Still in force: not expired and, until restart, not across a restart.
     public func isCurrent(at now: Date, boot: Date = SystemBoot.time()) -> Bool { isActive(at: now) && isSameBoot(boot) }
+}
+
+public enum LoginSession {
+    /// The audit session of this login. It stays the same until the user logs out; nil when it can't be read.
+    public static func id() -> Int? {
+        var session = SecuritySessionId(0)
+        var attributes = SessionAttributeBits()
+        guard SessionGetInfo(callerSecuritySession, &session, &attributes) == errSecSuccess else { return nil }
+        return Int(session)
+    }
 }
 
 public enum SystemBoot {

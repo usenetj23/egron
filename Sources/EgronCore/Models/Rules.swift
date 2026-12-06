@@ -276,17 +276,29 @@ public enum RuleLifetime: Sendable, Hashable, Codable {
     case forever
     case untilQuit
     case untilRestart
+    /// Ends with the login session it was made in.
+    case untilLogout
     case until(Date)
 
     public func isExpired(at now: Date) -> Bool {
         if case .until(let d) = self { return d <= now }
         return false
     }
+    /// How long a timed rule still has, rounded up. Nil for other lifetimes and once it has expired.
+    public func timeLeft(at now: Date) -> String? {
+        guard case .until(let end) = self, end > now else { return nil }
+        let minutes = Int((end.timeIntervalSince(now) / 60).rounded(.up))
+        if minutes < 60 { return "\(minutes) min left" }
+        let hours = (minutes + 59) / 60
+        if hours < 48 { return "\(hours) h left" }
+        return "\((hours + 23) / 24) days left"
+    }
     public var title: String {
         switch self {
         case .forever: "Forever"
         case .untilQuit: "Until Quit"
         case .untilRestart: "Until Restart"
+        case .untilLogout: "Until Logout"
         case .until(let d): "Until " + d.formatted(date: .abbreviated, time: .shortened)
         }
     }
@@ -298,6 +310,7 @@ public enum RuleLifetime: Sendable, Hashable, Codable {
         case "forever": self = .forever
         case "untilQuit": self = .untilQuit
         case "untilRestart": self = .untilRestart
+        case "untilLogout": self = .untilLogout
         case "until": self = .until(try c.decode(Date.self, forKey: .date))
         case let other: throw DecodingError.dataCorruptedError(forKey: .kind, in: c, debugDescription: "Unknown lifetime \(other)")
         }
@@ -308,6 +321,7 @@ public enum RuleLifetime: Sendable, Hashable, Codable {
         case .forever: try c.encode("forever", forKey: .kind)
         case .untilQuit: try c.encode("untilQuit", forKey: .kind)
         case .untilRestart: try c.encode("untilRestart", forKey: .kind)
+        case .untilLogout: try c.encode("untilLogout", forKey: .kind)
         case .until(let d): try c.encode("until", forKey: .kind); try c.encode(d, forKey: .date)
         }
     }

@@ -58,6 +58,7 @@ extension RulesScreen {
                             .help(row.rule.displayName(appGroups: model.appGroups))
                         if row.isBlocklist { TagLabel("Blocklist", tone: .info) }
                         if row.rule.isPriority { TagLabel("Priority", tone: .info) }
+                        TimeLeftTag(lifetime: row.rule.lifetime)
                         if row.rule.isUnapproved { TagLabel("Unapproved", tone: .warning) }
                         if let kind = row.suggestion { TagLabel(kind.tag, tone: kind.tone) }
                     }
@@ -311,6 +312,19 @@ struct SectionHeaderCell: View {
         case .any: Image(systemName: "app.dashed").frame(width: 18, height: 18).foregroundStyle(.secondary)
         case .group: Image(systemName: "square.stack.3d.up").frame(width: 18, height: 18).foregroundStyle(.secondary)
         case .appleServices: Image(systemName: "lock.shield.fill").frame(width: 18, height: 18).foregroundStyle(Theme.accent)
+        }
+    }
+}
+
+/// How long a timed rule still has, kept current while it is on screen.
+struct TimeLeftTag: View {
+    let lifetime: RuleLifetime
+
+    var body: some View {
+        if case .until = lifetime {
+            TimelineView(.periodic(from: .now, by: 30)) { context in
+                if let left = lifetime.timeLeft(at: context.date) { TagLabel(left, tone: .info) }
+            }
         }
     }
 }

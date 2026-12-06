@@ -52,7 +52,8 @@ struct Redundancy {
 
     private func outlasts(_ cover: Rule, _ rule: Rule) -> Bool {
         switch (cover.lifetime, rule.lifetime) {
-        case (.forever, _), (.untilRestart, .untilRestart): true
+        // A restart ends the login session too, so an "until restart" rule lasts at least as long.
+        case (.forever, _), (.untilRestart, .untilRestart), (.untilRestart, .untilLogout), (.untilLogout, .untilLogout): true
         case (.until(let end), .until(let ruleEnd)): end >= ruleEnd
         default: false
         }

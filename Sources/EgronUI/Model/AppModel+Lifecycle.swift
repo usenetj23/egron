@@ -299,7 +299,8 @@ extension AppModel {
         }
     }
 
-    /// Removes expired rules, "until quit" rules from a previous run, and "until restart" rules after a reboot.
+    /// Removes expired rules, "until quit" rules from a previous run, "until restart" rules after a reboot and
+    /// "until logout" rules once the login session that saw the last launch is over.
     ///
     /// A reboot is a boot time later than the one saved last launch. Older builds saved `now - systemUptime`,
     /// which leaves out time asleep and so is later than the real boot time, never earlier: comparing one way keeps
@@ -310,11 +311,17 @@ extension AppModel {
         let previousBoot = (try? await store.setting(StoreKey.bootTime)).flatMap { $0 }.flatMap(Int.init)
         let rebooted = previousBoot.map { $0 < boot - 120 } ?? false
         persist(.setting(StoreKey.bootTime, String(boot)))
+        let session = loginSession()
+        let previousSession = (try? await store.setting(StoreKey.loginSession)).flatMap { $0 }.flatMap(Int.init)
+        // Session numbers can repeat after a restart, so a restart ends the session whatever the number says.
+        let loggedOut = rebooted || (session != nil && previousSession != nil && session != previousSession)
+        if let session { persist(.setting(StoreKey.loginSession, String(session))) }
         let doomed = rules.filter { r in
             switch r.lifetime {
             case .forever: false
             case .untilQuit: true
             case .untilRestart: rebooted
+            case .untilLogout: loggedOut
             case .until(let d): d <= now
             }
         }

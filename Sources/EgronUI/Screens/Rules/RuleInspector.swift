@@ -115,6 +115,9 @@ struct RuleInspector: View {
         }
         Section("Scope") {
                 LabeledContent("Expires", value: rule.lifetime == .forever ? "Never" : rule.lifetime.title)
+                if case .until = rule.lifetime {
+                    LabeledContent("Time left") { TimeLeftTag(lifetime: rule.lifetime) }
+                }
                 if let group { LabeledContent("Profiles", value: model.profileSummary(for: group)) }
                 if let id = rule.exceptionForBlocklistID, let list = model.blocklists.first(where: { $0.id == id }) {
                     LabeledContent("Exception for", value: list.name)

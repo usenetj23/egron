@@ -162,6 +162,7 @@ enum RuleSentence {
             if case .app(let ref) = app { return "until \(AppDisplayName.resolve(ref)) quits" }
             return "until the app quits"
         case .untilRestart: return "until the next restart"
+        case .untilLogout: return "until you log out"
         case .until(let d): return "until " + d.formatted(date: .abbreviated, time: .shortened)
         }
     }

@@ -45,6 +45,7 @@ public enum StoreKey {
     public static let tripwireCanaries = "tripwireCanaries"
     /// Set once the built-in Known Trackers list was created or offered, so an existing user is asked only once.
     public static let trackerListOffered = "trackerListOffered"
+    public static let loginSession = "loginSession"
     /// Per-app EWMA volume baselines plus the last folded minute bucket, as JSON (`VolumeBaselineState`).
     public static let volumeBaselines = "volumeBaselines"
     public static let alertFeedback = "alertFeedback"
