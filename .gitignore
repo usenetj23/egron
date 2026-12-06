@@ -18,4 +18,3 @@ App/Local.xcconfig
 
 # Rust tooling
 scripts/build-trackers/target/
-rust/egron-engine/target/

@@ -109,9 +109,6 @@ public struct RuleEngine: Sendable {
         }
     }
 
-    /// Which code decides: "Rust" when `libegron_engine.dylib` was found and loaded, else "Swift".
-    public static var implementation: String { RustLibrary.shared == nil ? "Swift" : "Rust" }
-
     public let configuration: Configuration
     private let activeGroupIDs: Set<UUID>
     private let ruleIndex: RuleIndex
@@ -120,7 +117,7 @@ public struct RuleEngine: Sendable {
     private let blocklistIndex: BlocklistIndex
     /// The list versions `blocklistIndex` was built from, in order, so a later engine can reuse it.
     private let indexedLists: [BlocklistVersion]
-    let blocklistNames: [UUID: String]
+    private let blocklistNames: [UUID: String]
     private let blocklistScopes: [UUID: BlocklistScope]
     /// Where each id sits in `Configuration.order`; nil when evaluating by precedence.
     private let positions: [UUID: Int]?
@@ -129,15 +126,12 @@ public struct RuleEngine: Sendable {
     /// Resolves a remote IP to its ISO 3166 alpha-2 country code, or nil when unknown.
     /// Engines without a lookup (e.g. the filter extension, which has no geo database)
     /// never match geo conditions — see docs.
-    let countryLookup: (@Sendable (String) -> String?)?
-    /// The Rust engine that decides in place of the Swift code below, when the library is there.
-    let rust: RustEngine?
+    private let countryLookup: (@Sendable (String) -> String?)?
 
     /// - Parameter previous: An engine whose blocklist index is reused when the active lists are the same versions,
     ///   so a rule change does not rebuild an index of hundreds of thousands of entries.
-    /// - Parameter useRust: nil uses the Rust engine whenever its library can be loaded; false decides in Swift.
     public init(_ configuration: Configuration, reusing previous: RuleEngine? = nil,
-                countryLookup: (@Sendable (String) -> String?)? = nil, useRust: Bool? = nil) {
+                countryLookup: (@Sendable (String) -> String?)? = nil) {
         // A rule for a port group is read as one rule per entry, so the matching itself never meets a group.
         var configuration = configuration
         configuration.rules = Self.expandingPortGroups(configuration.rules, groups: configuration.portGroups)
@@ -165,17 +159,7 @@ public struct RuleEngine: Sendable {
         // The index credits an entry to the first list holding it, which top to bottom must be the highest one.
         if let positions { activeLists.sort { (positions[$0.id] ?? .max) < (positions[$1.id] ?? .max) } }
         let versions = activeLists.map(\.version)
-        var rust: RustEngine?
-        if useRust != false, let library = RustLibrary.shared {
-            var shared = previous?.indexedLists == versions ? previous?.rust?.blocklist : nil
-            if shared == nil, !activeLists.isEmpty { shared = RustBlocklist(library, lists: activeLists) }
-            if shared != nil || activeLists.isEmpty { rust = RustEngine(library, configuration: configuration, blocklist: shared) }
-        }
-        self.rust = rust
-        if rust != nil {
-            // The Rust side holds the entries; a second index here would hold them twice.
-            self.blocklistIndex = BlocklistIndex(lists: [])
-        } else if let previous, previous.indexedLists == versions, previous.rust == nil {
+        if let previous, previous.indexedLists == versions {
             self.blocklistIndex = previous.blocklistIndex
         } else {
             self.blocklistIndex = BlocklistIndex(lists: activeLists)
@@ -195,7 +179,6 @@ public struct RuleEngine: Sendable {
     }
 
     public func evaluate(_ request: ConnectionRequest, now: Date = Date()) -> Verdict {
-        if rust != nil { return rustVerdict(request, now: now, monitoring: true) }
         let verdict = decide(request, now: now)
         // Lockdown is the panic switch, so it also overrides monitoring mode.
         guard configuration.monitorOnly, !configuration.lockdown, verdict.action != .allow else { return verdict }
@@ -339,7 +322,7 @@ public struct RuleEngine: Sendable {
     }
 
     /// An applicable rule identifies the app by a path pinned to other code, and would match otherwise.
-    func hasChangedProgramRule(_ request: ConnectionRequest, now: Date) -> Bool {
+    private func hasChangedProgramRule(_ request: ConnectionRequest, now: Date) -> Bool {
         pinnedPathRules.contains { rule in
             guard case .app(var ref) = rule.condition.app, ref.isChangedProgram(request.app),
                   !rule.lifetime.isExpired(at: now) else { return false }
@@ -369,7 +352,7 @@ public struct RuleEngine: Sendable {
     /// The rules whose extras this connection sets off: the one that decides it, and the matching rules that only
     /// continue. Top to bottom, only those above the decision count.
     public func extraRules(for request: ConnectionRequest, now: Date = Date()) -> [Rule] {
-        let verdict = rust != nil ? rustVerdict(request, now: now, monitoring: false) : decide(request, now: now)
+        let verdict = decide(request, now: now)
         switch verdict.source {
         case .filterDisabled, .paused, .systemEssential: return []
         default: break
