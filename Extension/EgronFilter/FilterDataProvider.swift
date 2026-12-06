@@ -51,6 +51,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     private var undecided: Set<UUID> = []
     private var lookups: [UUID: Lookups] = [:]
     private var names = HostNameCache()
+    private static let active = OSAllocatedUnfairLock<FilterDataProvider?>(uncheckedState: nil)
     private var udpPeers = RecentUDPPeers()
 
     private static let maxQueriesPerFlow = 64
@@ -58,9 +59,16 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
 
     private static let countryLookup: @Sendable (String) -> String? = { IPCServer.shared.countries.countryCode(ip: $0) }
 
+    /// A lookup the DNS proxy answered for the system resolver, which later names connections to bare addresses.
+    static func noteSystemLookup(reply: Data) {
+        guard let answer = DNSMessage.answers(in: reply), let provider = active.withLockUnchecked({ $0 }) else { return }
+        provider.lock.withLock { provider.names.record(name: answer.name, addresses: answer.addresses, at: Date(), scope: nil) }
+    }
+
     // MARK: - Lifecycle
 
     override func startFilter(completionHandler: @escaping (Error?) -> Void) {
+        Self.active.withLockUnchecked { $0 = self }
         if var saved = Self.loadConfiguration() {
             // A pause until restart ends with the boot it began in; a timed one ends on its own.
             if let pause = saved.pause, !pause.isCurrent(at: Date()) { saved.pause = nil }
@@ -86,6 +94,7 @@ final class FilterDataProvider: NEFilterDataProvider, @unchecked Sendable {
     }
 
     override func stopFilter(with reason: NEProviderStopReason, completionHandler: @escaping () -> Void) {
+        Self.active.withLockUnchecked { $0 = nil }
         let pending = lock.withLock { () -> [Held] in
             let all = Array(held.values); held.removeAll(); return all
         }

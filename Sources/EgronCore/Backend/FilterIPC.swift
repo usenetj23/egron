@@ -56,6 +56,8 @@ public enum FilterIPC {
     func countryDatabaseEpoch(reply: @escaping @Sendable (Double) -> Void)
     /// Hands the filter a new country database for location rules. Replies `false` when it is not a database.
     func updateCountryDatabase(_ data: Data, reply: @escaping @Sendable (Bool) -> Void)
+    /// Hands the filter's DNS proxy its settings (JSON `DNSProxySettings`). Replies `false` when they are malformed.
+    func updateDNSProxy(_ data: Data, reply: @escaping @Sendable (Bool) -> Void)
     /// Answers a held connection.
     /// - Parameters:
     ///   - alertID: `PendingAlert.id.uuidString`.

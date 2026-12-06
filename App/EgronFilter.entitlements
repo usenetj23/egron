@@ -3,7 +3,7 @@
 <plist version="1.0">
 <dict>
 	<key>com.apple.developer.networking.networkextension</key>
-	<array><string>content-filter-provider</string></array>
+	<array><string>content-filter-provider</string><string>dns-proxy</string></array>
 	<key>com.apple.security.application-groups</key>
 	<array><string>$(TeamIdentifierPrefix)$(EGRON_BUNDLE_PREFIX).app</string></array>
 </dict>

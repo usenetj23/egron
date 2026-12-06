@@ -648,6 +648,8 @@ extension AppModel {
         let dnsChanged = updated.dnsProtectionEnabled != settings.dnsProtectionEnabled
             || updated.dnsUpstreamURL != settings.dnsUpstreamURL
             || updated.dnsBlockedSuffixes != settings.dnsBlockedSuffixes
+            || updated.dnsOverrides != settings.dnsOverrides
+            || updated.dnsSinkholeAddress != settings.dnsSinkholeAddress
         let tripwiresChanged = updated.tripwireCanariesEnabled != settings.tripwireCanariesEnabled
             || updated.tripwireCanaryLocation != settings.tripwireCanaryLocation
             || updated.honeyPortEnabled != settings.honeyPortEnabled

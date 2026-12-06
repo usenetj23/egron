@@ -273,6 +273,10 @@ public final class AppModel {
     /// True while the local DNS resolver is listening. Observed, so Settings can tell "on" from "on but
     /// not running" (no valid upstream, port in use).
     public internal(set) var dnsResolverRunning = false
+    /// Whether the filter extension answers the system's DNS queries.
+    public internal(set) var dnsProxyState: DNSProxyState = .inactive
+    /// Hands the DNS settings to the filter extension, nil when protection is off. Unset in builds without one.
+    @ObservationIgnored public var onDNSProxyChanged: ((DNSProxySettings?) -> Void)?
     /// The port the resolver binds. Tests use 0 (an ephemeral port).
     @ObservationIgnored var dnsResolverPort: UInt16 = DNSResolver.defaultPort
     /// Latest security checkup report; nil until the user runs one from Settings.

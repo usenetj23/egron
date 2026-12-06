@@ -5,6 +5,7 @@ Targets: `EgronCore` (no UI, nonisolated, all public types Sendable), `EgronUI` 
 
 ## Build / run
 * Open `App/Egron.xcodeproj` and run the **Egron App** scheme (automatic signing, embeds the filter extension). `swift build` and `swift test` build and test the package targets.
+* DNS protection: `DNSProxyProvider` (an `NEDNSProxyProvider` in the filter extension) hands each lookup to `DNSProxyEngine`. The app sends `DNSProxySettings` over XPC (the extension keeps a copy) and switches `NEDNSProxyManager`; `AppModel.dnsProxyState` says whether that worked, and the loopback `DNSResolver` listens only while it did not. A paused or disabled filter turns the proxy off.
 * Data lives in `~/Library/Application Support/Egron/egron.sqlite`. **There is no sample or demo data anywhere**: with nothing injected every screen shows its empty state and status reads "Filter unavailable: Filter extension not installed". First launch creates only one rule group ("My Rules") and one profile ("Default", fallback) so rules can be created. Exactly one profile is always the fallback (the model enforces it on load, `updateProfile` and `deleteProfile`).
 * Optional visual smoke test: `EGRON_SNAPSHOT_DIR=/tmp/shots swift test --filter Snapshot` (offscreen PNGs, no permissions; sidebar/list chrome renders incompletely offscreen).
 

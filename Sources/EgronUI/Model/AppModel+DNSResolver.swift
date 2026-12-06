@@ -11,11 +11,35 @@
 import Foundation
 import EgronCore
 
+public enum DNSProxyState: Equatable, Sendable {
+    case inactive, active
+    case failed(String)
+}
+
 extension AppModel {
     /// Titles of the errors this file reports. A later successful start clears only these, never an
     /// unrelated error the user has not seen yet.
     static let dnsNotStartedTitle = "DNS protection not started"
     static let dnsStartFailedTitle = "DNS resolver failed to start"
+
+    /// What the filter extension reports about its DNS proxy.
+    public func setDNSProxyState(_ state: DNSProxyState) {
+        guard dnsProxyState != state else { return }
+        dnsProxyState = state
+        refreshListener()
+    }
+
+    private var dnsProxySettings: DNSProxySettings {
+        DNSProxySettings(blockedSuffixes: settings.dnsBlockedSuffixes, overrides: settings.dnsOverrides,
+                         sinkholeAddress: settings.dnsSinkholeAddress, upstream: settings.dnsUpstreamURL)
+    }
+
+    /// Applies the DNS settings: to the filter extension, and to the loopback listener when the extension does not
+    /// answer DNS (a build without it, or a Mac that did not allow it).
+    public func refreshDNSResolver() {
+        onDNSProxyChanged?(settings.dnsProtectionEnabled ? dnsProxySettings : nil)
+        refreshListener()
+    }
 
     /// Restarts the local DNS resolver to match the current settings.
     ///
@@ -23,18 +47,20 @@ extension AppModel {
     /// points there (system settings or the filter extension). When no valid upstream is
     /// configured the resolver could not answer anything, so it is not started and the
     /// reason surfaces through `lastError` instead of silently half-working.
-    public func refreshDNSResolver() {
+    private func refreshListener() {
         dnsResolver?.stop()
         dnsResolver = nil
         dnsResolverRunning = false
-        guard settings.dnsProtectionEnabled else {
+        guard settings.dnsProtectionEnabled, dnsProxyState != .active else {
             clearDNSError()
             return
         }
 
-        let policy = DNSFirewallPolicy(blockedSuffixes: settings.dnsBlockedSuffixes)
+        let policy = dnsProxySettings.policy
         let parsed = DNSUpstreamSet.parse(settings.dnsUpstreamURL)
         guard let upstreams = parsed.set else {
+            // The filter extension needs no upstream: without one it asks the server each query was meant for.
+            if onDNSProxyChanged != nil && parsed.rejected.isEmpty { clearDNSError(); return }
             lastError = ModelError(title: Self.dnsNotStartedTitle,
                                    message: parsed.rejected.isEmpty
                                        ? "No valid upstream resolver configured. Add one in Settings → Security → DNS Protection (for example 1.1.1.1 or https://cloudflare-dns.com/dns-query)."

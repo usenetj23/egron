@@ -27,6 +27,18 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
     let blocklists = BlocklistContentStore(directory: FilterDataProvider.storageDirectory?.appendingPathComponent("blocklists", isDirectory: true))
     /// Answers location conditions; the app sends the database and the extension keeps its copy.
     let countries = CountryDatabaseStore(directory: FilterDataProvider.storageDirectory)
+    /// The DNS proxy's brain; its settings are kept so lookups are filtered with the app closed.
+    let dns = IPCServer.restoredDNSEngine()
+    private static var dnsSettingsURL: URL? { FilterDataProvider.storageDirectory?.appendingPathComponent("dns.json") }
+
+    private static func restoredDNSEngine() -> DNSProxyEngine {
+        let engine = DNSProxyEngine()
+        if let url = dnsSettingsURL, let data = try? Data(contentsOf: url), let saved = DNSProxySettings(data: data) {
+            engine.update(saved)
+        }
+        return engine
+    }
+
     var onResolve: (@Sendable (UUID, Bool, AlertDecision.Origin) -> Void)?
     var isEnabled: (@Sendable () -> Bool)?
     /// The alerts whose connections are still held, oldest first.
@@ -145,6 +157,17 @@ final class IPCServer: NSObject, NSXPCListenerDelegate, FilterProviderXPC, @unch
         let installed = countries.install(data)
         if !installed { log.error("the country database sent by the app is not readable") }
         reply(installed)
+    }
+
+    func updateDNSProxy(_ data: Data, reply: @escaping @Sendable (Bool) -> Void) {
+        guard let settings = DNSProxySettings(data: data) else {
+            log.error("the DNS settings sent by the app are not readable")
+            reply(false)
+            return
+        }
+        dns.update(settings)
+        if let url = Self.dnsSettingsURL { try? data.write(to: url, options: .atomic) }
+        reply(true)
     }
 
     func resolve(alertID: String, allow: Bool, origin: String) {

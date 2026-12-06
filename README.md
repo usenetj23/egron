@@ -99,7 +99,7 @@ Based on each project's own website and documentation in December 2026, not on t
   - The model server you configure for AI explanations (loopback by default, for example oMLX or Ollama). Off by default; only the connection's description (app, signature, address, port, names and verdicts shown on it) is sent, and only when you click Explain.
   - Your DNS resolver, for the host name behind an address, only with Look up host names turned on or when you click Look Up on a prompt.
   - The webhook address you enter in Settings (Discord, Slack or Telegram). Off by default; only the text of new critical findings is posted.
-  - The upstream DNS resolver you enter for DNS Protection. Off by default; when on, Egron forwards the lookups it does not block or override.
+  - The upstream DNS resolver you enter for DNS Protection. Off by default; when on, Egron forwards the lookups it does not block or override. With no upstream entered they go to the server your Mac would have asked anyway.
 - The Map uses Apple Maps by default, which loads map imagery from Apple for the area on screen. Choose the Outlines style to keep the Map fully offline: Egron then draws it from bundled data.
 
 ## How it works

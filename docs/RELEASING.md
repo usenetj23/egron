@@ -58,3 +58,9 @@ SPARKLE_BIN=$(dirname "$(find ~/Library/Developer/Xcode/DerivedData build/Derive
 
 The updated app replaces the running filter extension on its next launch (`NetworkExtensionBackend` answers
 `.replace`), so the app and its extension always come from the same build.
+
+The extension also provides DNS protection (`DNSProxyProvider`). Both App IDs therefore need the Network Extensions
+capability with DNS Proxy besides Content Filter, in the provisioning profiles used to sign. A Developer ID export
+uses the `-systemextension` forms of the entitlement values (`content-filter-provider-systemextension`,
+`dns-proxy-systemextension`). Before releasing, check on a signed build that turning DNS protection on shows
+"On for all apps" and that names still resolve.

@@ -63,8 +63,10 @@ All notable changes to Egron. Each version links to its GitHub release, where th
   the matching rule would have done.
 - **Import JSON rule files.** `.lsrules` files become rules and blocklists. What Egron cannot express is
   skipped with a warning instead of widened to any.
-- **DNS protection.** A local resolver on 127.0.0.1:5354 blocks the names you list and forwards the rest to the
-  upstream you choose (plain, DNS over TLS or DNS over HTTPS). Settings shows whether it is actually running.
+- **DNS protection.** The filter extension's DNS proxy answers every app's lookups: it blocks the names you list
+  (as not existing, or pointing at a sinkhole address), serves your own overrides and forwards the rest to the
+  upstream you choose (plain, DNS over TLS or DNS over HTTPS) or to your usual server. Where the proxy is not
+  available, a local listener on 127.0.0.1:5354 does the same for apps pointed at it. Settings shows which is true.
 - **Outbound alert webhooks.** New critical findings can be posted to Discord, Slack or Telegram.
 - **Tripwire.** Optional canary files in Documents and Desktop report ransomware-like tampering, an optional decoy
   port on this Mac reports local probing, and the router answering from a new MAC or a known Wi-Fi network from a new

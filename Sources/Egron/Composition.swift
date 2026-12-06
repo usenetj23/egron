@@ -37,6 +37,11 @@ enum Composition {
         // Natural Earth 1:50m, drawn once the map is zoomed in; parsed only when the map is first shown.
         model.detailedWorldMapURL = mapFiles(scale: "50m").first
         model.attachGeoLibrary(geo)
+        model.onDNSProxyChanged = { [weak model] settings in
+            filterExtension.setDNSProxy(settings) { state in
+                Task { @MainActor in model?.setDNSProxyState(state) }
+            }
+        }
         model.onCountryDatabaseChanged = { url in
             countries.load(contentsOf: url)
             filterExtension.setCountryDatabase(url)

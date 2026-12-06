@@ -100,6 +100,10 @@ public struct AppSettings: Sendable, Codable, Hashable {
     public var dnsUpstreamURL: String = ""
     /// Domain suffixes the local DNS protection blocks, one per line in the settings UI.
     public var dnsBlockedSuffixes: [String] = []
+    /// Hosts file lines (address, then names) that DNS protection answers itself.
+    public var dnsOverrides: [String] = []
+    /// Where blocked names point; empty answers that they do not exist.
+    public var dnsSinkholeAddress: String = ""
     /// Mark rules the app auto-creates from an alert answer as unapproved, so they land in the review queue
     /// instead of silently joining the main list (LuLu's "Mark new rules as unapproved"). Rules the user makes
     /// in the editor are always approved.
@@ -145,7 +149,7 @@ public struct AppSettings: Sendable, Codable, Hashable {
         case aiExplanationsEnabled, aiEndpointURL, aiModel, alertsClearedAt
         case notificationsEnabled, notifyOnPrompts, notifyOnThreats, notifyOnDevices
         case settingsEditingProtected, hasCompletedOnboarding
-        case dnsProtectionEnabled, dnsUpstreamURL, dnsBlockedSuffixes, markAutoRulesUnapproved,
+        case dnsProtectionEnabled, dnsUpstreamURL, dnsBlockedSuffixes, dnsOverrides, dnsSinkholeAddress, markAutoRulesUnapproved,
              attackPatternAutoBlockEnabled, attackPatternAutoBlockTTLMinutes, autoLockdownOnCritical,
              webhookURL, webhookTelegramChatID
         case tripwireCanariesEnabled, tripwireCanaryLocation, honeyPortEnabled, spoofDetectionEnabled
@@ -196,6 +200,8 @@ public struct AppSettings: Sendable, Codable, Hashable {
         dnsProtectionEnabled = try c.decodeIfPresent(Bool.self, forKey: .dnsProtectionEnabled) ?? dnsProtectionEnabled
         dnsUpstreamURL = try c.decodeIfPresent(String.self, forKey: .dnsUpstreamURL) ?? dnsUpstreamURL
         dnsBlockedSuffixes = try c.decodeIfPresent([String].self, forKey: .dnsBlockedSuffixes) ?? dnsBlockedSuffixes
+        dnsOverrides = try c.decodeIfPresent([String].self, forKey: .dnsOverrides) ?? dnsOverrides
+        dnsSinkholeAddress = try c.decodeIfPresent(String.self, forKey: .dnsSinkholeAddress) ?? dnsSinkholeAddress
         markAutoRulesUnapproved = try c.decodeIfPresent(Bool.self, forKey: .markAutoRulesUnapproved) ?? markAutoRulesUnapproved
         attackPatternAutoBlockEnabled = try c.decodeIfPresent(Bool.self, forKey: .attackPatternAutoBlockEnabled) ?? attackPatternAutoBlockEnabled
         attackPatternAutoBlockTTLMinutes = try c.decodeIfPresent(Int.self, forKey: .attackPatternAutoBlockTTLMinutes) ?? attackPatternAutoBlockTTLMinutes
